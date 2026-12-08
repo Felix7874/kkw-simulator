@@ -27,7 +27,7 @@ export class Hud {
   private rateEl: HTMLElement;
   private rateBtns: HTMLButtonElement[] = [];
   private pauseBtn: HTMLButtonElement;
-  private paused = false;
+  paused = false;
   rate = 1;
   readonly disclaimer: HTMLElement;
   readonly fpsEl: HTMLElement;
@@ -109,11 +109,34 @@ export class Hud {
     if (scramBtn) scramBtn.textContent = t('hud.scram');
   }
 
+  private alarmKey = '';
+  /** Meldeleiste: RESA-Banner und aktive Meldungen */
+  updateAlarms(f: SimFrame): void {
+    const active = Object.keys(f.alarms).filter((k) => f.alarms[k]);
+    const key = `${f.reactor.trip ? f.reactor.tripCause : ''}|${active.join(',')}|${settings.get('lang')}`;
+    if (key === this.alarmKey) return;
+    this.alarmKey = key;
+    this.alarmStrip.textContent = '';
+    if (f.reactor.trip) {
+      const c = t(`cause.${f.reactor.tripCause}`);
+      this.alarmStrip.append(h('span', { class: 'a blink' }, t('hud.tripBanner', { c })));
+    }
+    for (const a of active.slice(0, 8)) {
+      const sev2 = a === 'dnbrLow' || a === 'fluxHigh' || a === 'pzrRelief' || a === 'subcoolLow';
+      this.alarmStrip.append(h('span', { class: `a ${sev2 ? '' : 'p2'}` }, t(`alarm.${a}`)));
+    }
+  }
+
   setPaused(p: boolean): void {
+    this.syncPaused(p);
+    this.cb.onPause(p);
+  }
+
+  /** Pausenanzeige an den Zustand der Simulation angleichen (ohne Rückmeldung) */
+  syncPaused(p: boolean): void {
     this.paused = p;
     this.pauseBtn.textContent = p ? '▶' : '❚❚';
     setClass(this.pauseBtn, 'on', p);
-    this.cb.onPause(p);
   }
 
   setRate(r: number): void {

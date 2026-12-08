@@ -52,11 +52,13 @@ src/
 │   ├── alarms/             Annunciator-Definitionen, Prioritäten, Blinklogik-Zustände
 │   ├── scenarios/          Störfall-Szenarien, Fehlerinjektion, Auswertung/Score
 │   ├── plant.ts            Klasse `Plant`: Zustand + `step(dt)` + `apply(cmd)`
+│   ├── state.ts            Zustandsbaum `PlantState` (nur Daten/TypedArrays ⇒ structuredClone-fähig)
+│   ├── init.ts             Kalibrierung + stationäre Anfangszustände (Volllast, Teillast, Nulllast)
 │   ├── commands.ts         Typisierte Bedienbefehle
-│   └── frame.ts            Kompakter Zustands-„Frame“ für das Rendering/UI
-├── worker/
-│   ├── sim.worker.ts       Fester Zeittakt, Zeitraffer, Pause/Schritt, Snapshot-Ringpuffer (Replay)
-│   └── simClient.ts        Proxy im Hauptthread (postMessage, typisiert)
+│   ├── frame.ts            Kompakter Zustands-„Frame“ + Trendpunkte für Rendering/UI
+│   ├── protocol.ts         Nachrichtentypen Hauptthread ⇄ Worker
+│   ├── simClient.ts        Proxy im Hauptthread (postMessage, typisiert)
+│   └── worker/sim.worker.ts  Fester Zeittakt, Zeitraffer, Pause/Schritt, Snapshot-Ringpuffer (Replay)
 ├── render/
 │   ├── engine.ts           WebGLRenderer, EffectComposer, Render-Loop, Qualitätsstufen
 │   ├── quality.ts          Auto-Erkennung (GPU-String + FPS-Messung) Low/Medium/High/Ultra
@@ -98,19 +100,25 @@ tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 
 | Teilmodell | Verfahren | Zeitschritt |
 |---|---|---|
-| Punktkinetik (6 verzögerte Gruppen + Quelle) | implizites Euler-Verfahren, analytische Elimination der Vorläufer | Subschritte 5–10 ms |
+| Punktkinetik (6 verzögerte Gruppen + Quelle) | implizites Euler-Verfahren, analytische Elimination der Vorläufer | adaptive Subschritte: 0,25 s bei \|ρ\| < 100 pcm, sonst 0,05 s; nahe prompt-kritisch h ≤ 0,2·Λ/(ρ−β) |
 | Reaktivität | Stäbe (S-Kurve je Bank), Bor, Doppler (√T), Moderatordichte (bordichteabhängig), Xe, Sm, Abbrand | pro TH-Schritt |
-| Xe/I, Sm/Pm | ODEs pro axialem Knoten (20) – ermöglicht Xenon-Schwingungen | pro TH-Schritt |
-| Leistungsform | axial: 1D-Ein-Gruppen-Diffusion (20 Knoten), radial: 2D-Diffusion auf 193 BE (Synthese) | 1 s Simulationszeit |
+| Xe/I, Sm/Pm | ODEs pro axialem Knoten (10), Gewichtung mit P² – ermöglicht axiale Xenon-Schwingungen | pro TH-Schritt |
+| Leistungsform | axial: 1D-Ein-Gruppen-Diffusion (10 Knoten, warm gestartete Iterationen), radial: 2D-Diffusion auf 193 BE (Synthese) | axial jeder Schritt, radial alle 2 s |
 | Nachzerfallswärme | Summe von Exponentialtermen, gefittet an Way-Wigner, mit Betriebsgeschichte | pro TH-Schritt |
-| Brennstab | radiale Wärmeleitung (Pellet 4 Ringe, Spalt, Hülle), implizit, 10 axiale Knoten, Heißstab | 0,1 s |
-| Primärkreis | Knotennetz (≈30 Knoten), implizites Upwind (exakte lineare Lösung des Kreislaufs), **ein** Systemdruck aus globaler Massen-/Volumenbilanz (Bisektion/Newton), homogenes Zweiphasengemisch | 0,1 s (adaptiv kleiner bei Lecks) |
+| Brennstab | radiale Wärmeleitung (Pellet 4 Ringe, Spalt, Hülle), implizit, 10 axiale Knoten, mittlerer Stab + Heißstab (F_Q) | Simulationsschritt |
+| Primärkreis | 40 Knoten (Ringraum, 10 Kernknoten, oberes Plenum, 4×7 Schleifenknoten), implizites Upwind – Energieketten affin in h_Ringraum/h_Plenum ⇒ 2×2-Lösung; DE-Wärme implizit linearisiert; **ein** Systemdruck aus Volumenbedingung (Bracketing + Illinois) | Simulationsschritt |
 | Druckhalter | Gleichgewichts-Zweiphasenknoten, Heizer, Sprühen, Abblase-/Sicherheitsventile | 0,1 s |
-| Schleifenströmung | Impulsbilanz je Schleife (Pumpenkennlinie, Reibung, Auftrieb ⇒ Naturumlauf), Pumpenauslauf | 0,1 s |
+| Schleifenströmung | Impulsbilanz je Schleife + Kern, semi-implizit mit Rang-1-Update (Sherman–Morrison); Pumpenkennlinie in 4 Quadranten, Reibung mit Re-Korrektur, Auftrieb ⇒ Naturumlauf, Rückströmung | Simulationsschritt |
 | Dampferzeuger | 4× Gleichgewichtsmodell (M, U, V) ⇒ Druck, Füllstand inkl. Schwell-/Schrumpfeffekt | 0,1 s |
 | Turbine/Generator | Dampfdurchsatz ∝ Ventil·Druck, HD/ND-Verzögerungen, Rotorgleichung, Polradwinkel am Netz | 0,1 s |
 | Regelungen | PI(D)-Glieder mit Totzonen, Stellgeschwindigkeiten, Verriegelungen | 0,1 s |
 | Sicherheitssysteme | Grenzwertlogik mit Verzögerungen, 2-von-4-Auswahl (vereinfacht) | 0,1 s |
+
+Simulationsschritt: 0,1 s (Zeitraffer ≤ ×10), 0,25 s (≤ ×100), 0,5 s (darüber). Reihenfolge je Schritt
+(`Plant.step`): Befehle → Regelungen/Pumpen → Primärkreis-Impuls → Kern (Neutronik + Brennstab) →
+Primärkreis-Energie → Druck → Abblasetank → Sekundärseite (Abblaseventile, Sammler, Speisewasser,
+Dampferzeuger, Turbine, Kondensator) → Reaktorschutz/Alarme. Gemessen: ≈ 0,12 ms pro 0,1-s-Schritt (Node 22, ein Kern) ⇒ ×1000 läuft
+mit großem Puffer.
 
 Stoffwerte: IAPWS-IF97 Regionen 1, 2 und 4 exakt implementiert und gegen die offiziellen
 Verifikationswerte getestet; zur Laufzeit werden daraus Tabellen (p,h) → (v,T) vorberechnet und

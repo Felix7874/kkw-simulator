@@ -65,7 +65,7 @@ SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Bau
 | RDB-Eintritt / -Austritt | ≈292 / ≈326 °C | Q~ [HÖHNE], K |
 | RDB Innen-Ø / Wand / Höhe | 5,0 m / 0,25 m / ≈12,8 m | Q~ [WP-GRA], [Patent-RDB] |
 | Auslegungsdruck Primärkreis | 175 bar | Q~ [Patent-RDB] |
-| Primärkreisvolumen (inkl. DH) | ≈ 390 m³ | A |
+| Primärkreisvolumen (inkl. DH) | ≈ 340 m³ (Schleifen/RDB 275 m³ + DH 65 m³) | A |
 | Druckhalter Volumen / Heizleistung | 65 m³ / 2,3 MW (Grund- und Zusatzheizer) | A |
 | Druckhalter-Abblasetank | 40 m³ | A |
 | HKMP | 4, ≈ 1.490 min⁻¹, Förderhöhe ≈ 95 m, ≈ 8,5 MW Wellenleistung je Pumpe, Auslauf auf halbe Drehzahl ≈ 15 s | A |
@@ -75,7 +75,7 @@ SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Bau
 | Speisewassertemperatur | 218 °C (Volllast) | A |
 | Mittlere Kühlmitteltemperatur (Programm) | 291 °C (0 %) → 309 °C (100 %), linear | A |
 | Turbine | 1 HD + 3 ND (zweiflutig), 1.500 min⁻¹ (4-poliger Generator, 50 Hz) | Q~ (1.500 min⁻¹ [WP-GRA]); Gehäusezahl A (GRA hat 2 ND) |
-| Kondensatordruck | ≈ 0,08 bar (abhängig von Kühlwasser/Wetter) | Q~ [WP-GRA] 0,088 bar |
+| Kondensatordruck | ≈ 0,05–0,09 bar (Modell: 0,054 bar bei 15 °C Kühlwasser; abhängig von Kühlwasser/Wetter) | Q~ [WP-GRA] 0,088 bar, K |
 | Kühlturm | Naturzug-Nasskühlturm, 165 m hoch, Fuß-Ø 110 m | Q~ [WP-Isar]; Ø A |
 | Sicherheitsbehälter | Stahlkugel 56 m Ø, 30 mm; Stahlbetonhülle bis 2 m | Q [BASE-C] |
 | Freies Containmentvolumen | ≈ 70.000 m³ | A |
@@ -95,7 +95,7 @@ SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Bau
 | β_eff im Modell | 0,0060 (Gruppenanteile proportional skaliert; berücksichtigt Pu-Anteil Zyklusmitte) | A |
 | Prompte Generationszeit Λ | 2,0·10⁻⁵ s | A |
 | Doppler-Rückwirkung | ρ_D = −A·(√T_f − √T_f,ref), A so, dass ≈ −2,8 pcm/K bei Volllast | A |
-| Moderatordichte-Koeffizient | ergibt MTK ≈ −65 pcm/K bei 0 ppm, ≈ −11 pcm/K bei 1.200 ppm (bei 310 °C) | A |
+| Moderatordichte-Koeffizient | α_W(C) = 32,5 − 0,0104·C pcm/(kg/m³), zusammen mit dem Bordichte-Effekt (−8,5·C·ρ/ρ_ref) effektiv 32,5 − 0,0225·C ⇒ MTK ≈ −70 pcm/K bei 0 ppm, ≈ −7 pcm/K bei 1.300 ppm (310 °C) | A |
 | Borwirksamkeit | −8,5 pcm/ppm (heiß), skaliert mit Wasserdichte | A |
 | Gesamtwert Steuerelemente | ≈ −9.500 pcm (alle 61 eingefahren, heiß) | A |
 | Stabwert-Verlauf | S-Kurve ρ(z) = W·[z/H − sin(2πz/H)/(2π)] | A (Standard-Näherung) |
@@ -104,7 +104,33 @@ SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Bau
 | Pm-149 / Sm-149 | Ausbeute 0,0113, λ_Pm = 3,63·10⁻⁶ s⁻¹; σ_a,Sm = 4,1·10⁻²⁰ cm² | Q (Standardwerte) |
 | Thermischer Neutronenfluss Volllast | 3,0·10¹³ cm⁻²s⁻¹ (Kern-Mittel) | A |
 | Abbrand-Reaktivitätsverlust | kritische Borkonzentration ≈ 1.300 ppm (BOC, HFP, Xe-Gleichgewicht) → 0 ppm am Zyklusende (≈ 12.000 MWd/tSM) | A |
-| Nachzerfallswärme | Summe von 11 Exponentialtermen, Least-Squares-Fit an Way-Wigner (T_Betrieb = 1 Jahr), Abweichung < 5 % zwischen 1 s und 10⁶ s (siehe `tests/decayHeat.test.ts`) | Q [WW] + K |
+| Nachzerfallswärme | Summe von 11 Exponentialtermen (Σα ≈ 0,0786 bei unendlicher Betriebszeit), Least-Squares-Fit an Way-Wigner, max. Abweichung ≈ 0,7 % zwischen 1 s und 10⁶ s (T_Betrieb = 1 Jahr, siehe `tests/decayHeat.test.ts`) | Q [WW] + K |
+
+### 3a. Kalibrierung des Modells (automatisch beim Start, `src/sim/init.ts`)
+
+Beim Start wird das Modell einmalig so kalibriert, dass der Volllastpunkt exakt getroffen wird. Die
+Ergebnisse sind **keine** recherchierten Anlagendaten, sondern Modellparameter (Status K):
+
+| Parameter | Kalibrierziel | Ergebnis |
+|---|---|---|
+| UA der Dampferzeuger | Frischdampfdruck 64 bar bei 3.850 MW und T_mittel 309 °C | UA per Bisektion (Primärseiten-Widerstandsanteil 0,4 angenommen) |
+| Strömungsbeiwerte K_Schleife / K_Kern | 55 % / 45 % des Pumpen-Förderdrucks, Nennmassenstrom 4.910 kg/s je Schleife | – |
+| T_f,ref, ρ_W,ref | Doppler-/Moderator-Referenz = Volllastzustand | 618 K (effektive Brennstofftemperatur nach Rowlands), 702 kg/m³ |
+| ρ_0 (Überschussreaktivität) | kritisch bei 1.300 ppm, BOC, Xe/Sm-Gleichgewicht, D-Bank 8 % eingefahren | ≈ 14.370 pcm |
+| Turbinen-Schluckfähigkeit K_T | Ventilhub 0,90 bei Volllast | – |
+| Spez. Arbeit der Turbine | 1.410 MW brutto | Wirkungsgrad brutto 36,6 % |
+
+Volllast-Ergebnis nach Kalibrierung (Test `tests/plant.test.ts`): T_heiß 326,1 °C, T_kalt 291,9 °C,
+Frischdampf 2.099 kg/s, F_Q 1,93, F_ΔH 1,52, AO −8 %, min. DNBR 3,46, max. Brennstoffzentraltemperatur
+≈ 1.390 °C, Xe ≈ −2.730 pcm, Sm ≈ −580 pcm.
+
+### 3b. Leistungsform (fiktiver Kernbeladeplan)
+
+* Axial: 1-Gruppen-Diffusion, 10 Knoten, D = 1,3 cm, Σ_a = 0,02 cm⁻¹, Extrapolationslänge 12 cm.
+* Radial: 1-Gruppen-Diffusion auf 193 BE; Beladung „low leakage“ angenähert durch einen Abbrandgradienten
+  (frische BE innen/außen gemischt, fiktiv) und einen Glättungsterm (LOAD_FLAT = 0,08). Ergebnis F_xy ≈ 1,43.
+* Lokale Reaktivitätsbeiträge: Stäbe (C_AX_ROD = 1,5, C_RAD_ROD = 0,15), Xe/Sm, Moderator, Doppler,
+  axialer Abbrand. Alle diese Faktoren sind **Annahmen**, so gewählt, dass typische Formfaktoren entstehen.
 
 ## 4. Stoffwerte Wasser/Dampf
 
@@ -139,6 +165,20 @@ SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Bau
 8. **Elektrik:** Lastfluss nicht berechnet, nur Verfügbarkeitslogik der Schienen + Generatorleistung.
 9. **Containment:** ein Knoten (Luft + Dampf, Dalton), Wärmesenken als Einknotenmodell.
 10. **Dosis:** Dosisleistung in Zonen als qualitative Skala (keine Strahlungstransportrechnung).
+11. **Kritische Wärmestromdichte:** W-3-Korrelation (SI nach Todreas/Kazimi), Eingangsgrößen auf ihren
+    Gültigkeitsbereich begrenzt, bei kleinen Massenströmen mit √(G/1356) abgemindert – außerhalb des
+    Gültigkeitsbereichs nur qualitativ.
+12. **Druckhalter und Dampferzeuger** sind Gleichgewichtsbehälter (M, U, V ⇒ p); der Druckhalter-Wärmeverlust
+    (150 kW) und die Heizer-Proportionalgruppe ergeben eine kleine bleibende Regelabweichung (≈ +0,4 bar).
+13. **Drosselungen** (Frischdampfleitung, Ventile) isenthalp, Turbine mit effektivem Enthalpiegefälle statt
+    Dampfzustandsverlauf; Zwischenüberhitzer und Vorwärmstrecke nicht einzeln modelliert (Speisewassertemperatur
+    als lastabhängige Verzögerung).
+14. **Nach Turbinenschnellschluss** fährt die Stabregelung über die T_mittel-Abweichung den Reaktor auf
+    Teillast/Nullast, die Umleitstation übernimmt die Wärme. Eine echte Leistungsbegrenzung (LEBEGRA) mit
+    Stufenkonzept ist nicht modelliert.
+15. **Brennstab:** 5 radiale Knoten (4 Pellet + Hülle), Wärmeleitfähigkeit UO₂ nach Fink, Spaltleitwert konstant,
+    kein Abbrandeinfluss auf Wärmeleitfähigkeit, keine Hüllrohr-Oxidation/Verformung.
+16. **KKS-Kennzeichen** an Bauteilen sind an die Systematik angelehnt, aber vereinfacht und fiktiv.
 
 ## 6. Lizenzen
 

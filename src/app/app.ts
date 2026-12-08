@@ -10,6 +10,8 @@ import { t } from './i18n';
 import { Hud } from '../ui/hud';
 import { h, toast, setText, setClass } from '../ui/dom';
 import { openSettings } from '../ui/settingsPanel';
+import { SimClient } from '../sim/simClient';
+import type { SimEvent } from '../sim/safety/protection';
 
 /**
  * Anwendungs-Orchestrierung: verbindet Engine, Umgebung, Kamera, Simulation und UI.
@@ -22,6 +24,7 @@ export class App {
   mats!: MaterialLibrary;
   plant!: PlantBuild;
   gpu!: GpuInfo;
+  sim!: SimClient;
   private governor!: FpsGovernor;
   private toolbar!: HTMLElement;
   private camButtons: Record<CamMode, HTMLButtonElement> = {} as never;
@@ -54,17 +57,25 @@ export class App {
     await nextFrame();
 
     progress(0.9, t('app.loading.sim'));
+    this.sim = new SimClient();
     this.hud = new Hud(ui, {
-      onTimeRate: () => {},
-      onPause: () => {},
-      onStep: () => {},
-      onRewind: () => {},
-      onScram: () => {},
+      onTimeRate: (r) => this.sim.setRate(r),
+      onPause: (p) => this.sim.setPaused(p),
+      onStep: () => this.sim.step(1),
+      onRewind: () => this.sim.rewind(60),
+      onScram: () => this.sim.command({ type: 'trip' }),
       onToggleLang: () => settings.set('lang', settings.get('lang') === 'de' ? 'en' : 'de'),
       onSettings: () => openSettings({ detected: t('set.quality.detected', { q: t(`set.quality.${this.gpu.tier}`), gpu: this.gpu.renderer }) }),
       onHelp: () => {},
     });
     this.buildToolbar(ui);
+    this.sim.onFrame((f) => {
+      if (this.sim.paused !== this.hud.paused) this.hud.syncPaused(this.sim.paused);
+      this.hud.update(f, this.sim.actualRate);
+      this.hud.updateAlarms(f);
+    });
+    this.sim.onEvent((e) => this.onSimEvent(e));
+    this.sim.start('hfp');
 
     this.governor = new FpsGovernor((fps) => {
       if (settings.get('quality') !== 'auto') return;
@@ -91,6 +102,14 @@ export class App {
     });
     this.engine.start();
     progress(1, '');
+  }
+
+  /** Ereignisse der Simulation als Meldung anzeigen */
+  private onSimEvent(e: SimEvent): void {
+    if (e.code.startsWith('alarm.')) return; // Meldungen erscheinen in der Meldeleiste
+    const d = e.detail ? t(`cause.${e.detail}`) !== `cause.${e.detail}` ? t(`cause.${e.detail}`) : e.detail : '';
+    const kind = e.sev >= 3 ? 'alarm' : e.sev === 2 ? 'warn' : 'info';
+    toast(t(`ev.${e.code}`, { d }), kind, e.sev >= 3 ? 8000 : 4000);
   }
 
   private lastNight = -1;
