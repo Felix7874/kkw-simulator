@@ -12,6 +12,14 @@ import { h, toast, setText, setClass } from '../ui/dom';
 import { openSettings } from '../ui/settingsPanel';
 import { SimClient } from '../sim/simClient';
 import type { SimEvent } from '../sim/safety/protection';
+import type { Command } from '../sim/commands';
+import { AnnunciatorModel } from '../ui/leitstand/annunciator';
+import { Leitstand } from '../ui/leitstand/leitstand';
+import { ShiftLog } from './shiftLog';
+import { Horn } from '../audio/horn';
+import { ControlRoomLive, type BoardData, type LampState } from '../render/plant/controlRoomLive';
+import { AState } from '../ui/leitstand/annunciator';
+import { PAGE_IDS, type PageId } from '../ui/leitstand/leitstand';
 
 /**
  * Anwendungs-Orchestrierung: verbindet Engine, Umgebung, Kamera, Simulation und UI.
@@ -25,9 +33,20 @@ export class App {
   plant!: PlantBuild;
   gpu!: GpuInfo;
   sim!: SimClient;
+  leitstand!: Leitstand;
+  readonly annun = new AnnunciatorModel();
+  readonly log = new ShiftLog();
+  readonly horn = new Horn();
   private governor!: FpsGovernor;
   private toolbar!: HTMLElement;
+  private lsButton!: HTMLButtonElement;
   private camButtons: Record<CamMode, HTMLButtonElement> = {} as never;
+  private crLive!: ControlRoomLive;
+  private crHint!: HTMLElement;
+  private crTarget: PageId | null = null;
+  private crPickT = 0;
+  private readonly ray = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2(0, 0);
 
   async init(progress: (p: number, msg: string) => void): Promise<void> {
     const canvas = document.getElementById('viewport') as HTMLCanvasElement;
@@ -63,18 +82,42 @@ export class App {
       onPause: (p) => this.sim.setPaused(p),
       onStep: () => this.sim.step(1),
       onRewind: () => this.sim.rewind(60),
-      onScram: () => this.sim.command({ type: 'trip' }),
+      onScram: () => this.send({ type: 'trip' }),
       onToggleLang: () => settings.set('lang', settings.get('lang') === 'de' ? 'en' : 'de'),
       onSettings: () => openSettings({ detected: t('set.quality.detected', { q: t(`set.quality.${this.gpu.tier}`), gpu: this.gpu.renderer }) }),
       onHelp: () => {},
     });
+    this.leitstand = new Leitstand(ui, {
+      send: (c) => this.send(c),
+      sim: this.sim,
+      annun: this.annun,
+      log: this.log,
+      horn: this.horn,
+      onVisibility: (v) => {
+        this.rig.setInputEnabled(!v);
+        this.engine.renderInterval = v ? 0.25 : 0;
+        setClass(this.lsButton, 'on', v);
+      },
+    });
     this.buildToolbar(ui);
+    this.crLive = new ControlRoomLive(this.plant.controlRoom);
+    this.initControlRoomPicking(canvas, ui);
     this.sim.onFrame((f) => {
       if (this.sim.paused !== this.hud.paused) this.hud.syncPaused(this.sim.paused);
+      this.annun.update(f.alarms, f.time);
       this.hud.update(f, this.sim.actualRate);
       this.hud.updateAlarms(f);
+      this.leitstand.update(f);
     });
-    this.sim.onEvent((e) => this.onSimEvent(e));
+    this.sim.onEvent((e) => {
+      this.annun.onEvents([e]);
+      this.log.event(e);
+      this.onSimEvent(e);
+    });
+    this.sim.onReady(() => {
+      this.annun.reset();
+      this.log.clear();
+    });
     this.sim.start('hfp');
 
     this.governor = new FpsGovernor((fps) => {
@@ -94,6 +137,10 @@ export class App {
       this.rig.update(dt);
       this.env.update(dt, time);
       this.updateNightLights();
+      if (!this.leitstand.visible) {
+        this.crLive.tick(dt, this.engine.camera.position, this.boardData());
+        this.updateControlRoomPick(dt);
+      }
       this.governor.tick(dt, settings.get('quality') === 'auto');
       if (settings.get('showFps')) {
         const s = this.engine.stats();
@@ -104,9 +151,15 @@ export class App {
     progress(1, '');
   }
 
+  /** Bedienbefehl: ins Schichtbuch und an die Simulation */
+  send(c: Command): void {
+    this.log.command(this.sim.frame?.time ?? 0, c);
+    this.sim.command(c);
+  }
+
   /** Ereignisse der Simulation als Meldung anzeigen */
   private onSimEvent(e: SimEvent): void {
-    if (e.code.startsWith('alarm.')) return; // Meldungen erscheinen in der Meldeleiste
+    if (e.code.startsWith('alarm.')) return; // Meldungen erscheinen im Meldetableau
     const d = e.detail ? t(`cause.${e.detail}`) !== `cause.${e.detail}` ? t(`cause.${e.detail}`) : e.detail : '';
     const kind = e.sev >= 3 ? 'alarm' : e.sev === 2 ? 'warn' : 'info';
     toast(t(`ev.${e.code}`, { d }), kind, e.sev >= 3 ? 8000 : 4000);
@@ -123,6 +176,91 @@ export class App {
       m.emissiveIntensity = (m.userData.baseEmissive as number) * (0.08 + 0.92 * nf);
     }
     this.mats.get('window').emissiveIntensity = 1.1 * nf;
+  }
+
+  // ───────── 3D-Warte: Live-Tafeln und Anklicken ─────────
+  private board: BoardData | null = null;
+  /** Datenquelle der Live-Tafeln (Frame, Schreiberdaten, Meldezustände) */
+  private boardData(): BoardData | null {
+    const f = this.sim.frame;
+    if (!f) return null;
+    if (!this.board) {
+      const annun = this.annun;
+      const sim = this.sim;
+      this.board = {
+        frame: f,
+        get trend() {
+          return sim.trend;
+        },
+        alarm(key: string): LampState {
+          const s = annun.state[key];
+          return s === AState.Off ? 0 : s === AState.Ack ? 1 : s === AState.Ringback ? 3 : 2;
+        },
+        recentAlarms(n: number) {
+          return annun.log.slice(-n).reverse();
+        },
+      };
+    }
+    this.board.frame = f;
+    return this.board;
+  }
+
+  private initControlRoomPicking(canvas: HTMLCanvasElement, ui: HTMLElement): void {
+    this.crHint = h('div', { class: 'cr-hint', role: 'status' });
+    this.crHint.style.display = 'none';
+    const cross = h('div', { class: 'crosshair', 'aria-hidden': 'true' });
+    cross.style.display = 'none';
+    ui.append(this.crHint, cross);
+    this.rig.on('mode', (m) => (cross.style.display = m === 'walk' ? '' : 'none'));
+    let down: [number, number] | null = null;
+    let wasLocked = false;
+    canvas.addEventListener('pointermove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      down = [e.clientX, e.clientY];
+      wasLocked = document.pointerLockElement === canvas;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (!down || e.button !== 0) return;
+      const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]);
+      down = null;
+      if (this.rig.mode === 'walk' && !wasLocked) return; // erster Klick fängt nur die Maus
+      if (moved > 5) return;
+      this.crPickT = 1; // sofort neu prüfen
+      this.updateControlRoomPick(0);
+      if (this.crTarget) this.leitstand.open(this.crTarget);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyE' || !this.crTarget || this.leitstand.visible || this.rig.mode === 'fly') return;
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      this.leitstand.open(this.crTarget);
+    });
+  }
+
+  /** Zielt die Kamera (Rundgang: Bildmitte, sonst Mauszeiger) auf eine Tafel/einen Bildschirm? */
+  private updateControlRoomPick(dt: number): void {
+    this.crPickT += dt;
+    if (this.crPickT < 0.15) return;
+    this.crPickT = 0;
+    const cam = this.engine.camera;
+    let target: PageId | null = null;
+    if (ControlRoomLive.contains(cam.position)) {
+      const ndc = this.rig.mode === 'walk' ? new THREE.Vector2(0, 0) : this.pointer;
+      this.ray.setFromCamera(ndc, cam);
+      this.ray.far = 9;
+      const hit = this.ray.intersectObjects(this.crLive.pickables, false)[0];
+      const page = hit?.object.userData.crPage as string | undefined;
+      if (page && (PAGE_IDS as readonly string[]).includes(page)) target = page as PageId;
+    }
+    if (target === this.crTarget) return;
+    this.crTarget = target;
+    if (target) {
+      this.crHint.textContent = t('cr.hint', { p: t(`ls.page.${target}`) });
+      this.crHint.style.display = '';
+    } else this.crHint.style.display = 'none';
+    this.engine.renderer.domElement.style.cursor = target && this.rig.mode !== 'walk' ? 'pointer' : '';
   }
 
   /** In der 3D-Warte absetzen (Rundgang) */
@@ -145,6 +283,13 @@ export class App {
       case 'lang':
         this.hud.relabel();
         this.relabelToolbar();
+        this.leitstand.relabel();
+        this.crLive.invalidate();
+        this.crTarget = null;
+        break;
+      case 'sound':
+      case 'volume':
+        this.horn.set(this.annun.unackedPrio());
         break;
       case 'timeOfDay':
       case 'weather':
@@ -172,7 +317,8 @@ export class App {
       return b;
     };
     const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn);
+    this.lsButton = h('button', { title: `${t('ls.title')} (L)`, onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton);
     ui.append(this.toolbar);
     this.rig.on('mode', (m) => {
       (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));

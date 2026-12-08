@@ -11,6 +11,8 @@ import { condenserStep, feedwaterStep, fwEnthalpy, reliefFlows, SEC, solveHeader
 import { chargingEnthalpy, controlStep, CTRL, sprayEnthalpy } from './control/control';
 import { protectionStep, reactorTrip, turbineTrip, type SimEvent } from './safety/protection';
 import { coreStep } from './neutronics/coreModel';
+import { electricalStep } from './electrical/electrical';
+import { alarmsStep } from './alarms/alarms';
 
 /**
  * Anlage: Zeitschritt-Orchestrierung (fester Zeitschritt, deterministisch) und Befehlsverarbeitung.
@@ -59,6 +61,7 @@ export class Plant {
     const st = this.st;
     this.flushCommands();
     const r = st.rcs;
+    electricalStep(st, dt, this.events);
     controlStep(st, dt);
     momentumStep(r, dt);
     coreStep(st, dt);
@@ -103,16 +106,17 @@ export class Plant {
     const condOk = sec.pCond < 0.03 && sec.cwPumps > 0;
     for (const sg of st.sg) reliefFlows(sg);
     solveHeader(st.sg, sec, condOk, dt);
-    feedwaterStep(st.sg, sec, dt);
+    feedwaterStep(st.sg, sec, dt, st.elec.normalBus);
     const hEfw = hLiquid(7, SEC.EFW_T);
     for (let k = 0; k < N_LOOPS; k++) {
       const sg = st.sg[k];
       sgStep(sg, dt, { Q: sgHeat[k], hFw: fwEnthalpy(sg.p, sg.tFw), hEfw, hLeak: r.h[loopNode(k, 1)] });
     }
-    turbineStep(sec, dt);
+    turbineStep(sec, dt, st.elec.gridOk);
     sec.pNet = sec.pEl - PLANT.P_AUX_NOM * (0.3 + 0.7 * Math.min(1, st.core.n + 0.2));
     condenserStep(sec, dt);
     protectionStep(st, this.events);
+    alarmsStep(st, this.events);
     st.t += dt;
     st.steps++;
   }
@@ -164,8 +168,10 @@ export class Plant {
         break;
       case 'rodMove':
         ct.rodBank = c.bank;
+        if (c.rod !== undefined) ct.rodSel = clamp(Math.round(c.rod), 0, RODS.length - 1);
         ct.rodDir = clamp(Math.round(c.dir), -1, 1);
-        if (c.dir !== 0) ct.rodAuto = false;
+        if (c.dir !== 0 && (c.bank === 'D' || c.bank === 'rod')) ct.rodAuto = false;
+        if (c.dir !== 0 && c.bank === 'L') ct.lAuto = false;
         break;
       case 'boron':
         ct.boronMode = c.mode;
@@ -217,7 +223,7 @@ export class Plant {
         break;
       case 'breaker':
         if (c.close && !sec.breaker) {
-          const ok = Math.abs(sec.speed - 1) < 0.002 && Math.abs(sec.phase) < (15 * Math.PI) / 180 && sec.gridOk;
+          const ok = Math.abs(sec.speed - 1) < 0.002 && Math.abs(sec.phase) < (15 * Math.PI) / 180 && st.elec.gridOk;
           if (ok) {
             sec.breaker = true;
             ct.turbineMode = 'load';
@@ -300,9 +306,27 @@ export class Plant {
         sec.vacuumPumps = c.on;
         break;
       case 'grid':
-        sec.gridOk = c.ok;
+        if (st.elec.gridOk !== c.ok) this.events.push({ t: st.t, code: c.ok ? 'elec.gridBack' : 'elec.gridLoss', sev: c.ok ? 0 : 3 });
+        st.elec.gridOk = c.ok;
         if (!c.ok) sec.breaker = false;
         break;
+      case 'reserveGrid':
+        st.elec.reserveOk = c.ok;
+        break;
+      case 'diesel': {
+        const e = st.elec;
+        const k = c.train;
+        if (k < 0 || k > 3) break;
+        if (c.action === 'start' && e.diesel[k] === 0 && !e.dieselFail[k]) {
+          e.diesel[k] = 1;
+          e.dieselTimer[k] = 0;
+        } else if (c.action === 'stop') {
+          e.diesel[k] = 0;
+          e.dieselAuto[k] = 0;
+        } else if (c.action === 'auto') e.dieselAuto[k] = 1;
+        else if (c.action === 'manual') e.dieselAuto[k] = 0;
+        break;
+      }
       case 'lowPowerBypass':
         st.prot.lowPowerBypass = c.on;
         break;

@@ -2,7 +2,6 @@ import { PLANT } from './core/constants';
 import { BANK_IDS, BANK_RODS, type BankId } from './core/coreLayout';
 import type { PlantState, BoronMode, TurbineMode } from './state';
 import { N_LOOPS } from './state';
-import { SEC } from './secondary/secondary';
 import { CORE0 } from './thermal/rcs';
 
 /**
@@ -54,6 +53,9 @@ export interface SimFrame {
     heaterKW: number;
     spray: number;
     pzrRelief: boolean;
+    porv: number;
+    pzrSafety: number;
+    heaterBackup: boolean;
     surge: number;
     tHot: number[];
     tCold: number[];
@@ -73,7 +75,8 @@ export interface SimFrame {
     massT: number;
   };
   sg: { pBar: number; levelNR: number; levelWR: number; steam: number; fw: number; efw: number; qMW: number; fwValve: number; msiv: boolean; relief: number; safety: boolean; T: number }[];
-  secondary: { headerPressureBar: number; condenserMbar: number; cwPumps: number; fwPumps: boolean[]; startupPump: boolean; fwHeaderBar: number; tFw: number; efw: boolean[]; bypass: number; bypassFlow: number };
+  secondary: { headerPressureBar: number; condenserMbar: number; cwPumps: number; vacuumPumps: boolean; fwPumps: boolean[]; startupPump: boolean; fwHeaderBar: number; tFw: number; efw: boolean[]; bypass: number; bypassFlow: number; tCwIn: number };
+  elec: { gridOk: boolean; reserveOk: boolean; normalBus: boolean; island: boolean; ebus: boolean[]; diesel: number[]; dieselTimer: number[]; dieselAuto: boolean[]; dieselFail: boolean[]; battery: number[] };
   turbine: {
     genPowerMW: number;
     netMW: number;
@@ -81,6 +84,8 @@ export interface SimFrame {
     valve: number;
     steamFlow: number;
     rpm: number;
+    speed: number;
+    speedSp: number;
     phaseDeg: number;
     breaker: boolean;
     trip: boolean;
@@ -93,6 +98,7 @@ export interface SimFrame {
     rodAuto: boolean;
     lAuto: boolean;
     rodBank: string;
+    rodSel: number;
     rodDir: number;
     rodSpeed: number;
     boronMode: BoronMode;
@@ -100,15 +106,27 @@ export interface SimFrame {
     boronTarget: number;
     pzrPAuto: boolean;
     pzrPSpBar: number;
+    heaterManual: number;
+    sprayManual: number;
+    porvManual: boolean;
     pzrLAuto: boolean;
     pzrLSp: number;
+    chargingManual: number;
+    letdownSp: number;
     sgLAuto: boolean[];
     sgLSp: number;
+    fwValveManual: number[];
     bypassAuto: boolean;
     bypassSpBar: number;
+    bypassManual: number;
     reliefAuto: boolean;
+    reliefSpBar: number;
+    reliefManual: number[];
     autoSync: boolean;
+    speedTarget: number;
+    loadRateMWmin: number;
   };
+  prot: { lowPowerBypass: boolean; efwStart: boolean; si: boolean; tripTime: number };
   alarms: Record<string, boolean>;
   /** Wirkungsgrad brutto (%) */
   efficiency: number;
@@ -172,6 +190,9 @@ export function buildFrame(st: PlantState): SimFrame {
       heaterKW: r.pzr.heaterPower / 1e3,
       spray: r.pzr.spray,
       pzrRelief: r.pzr.relief > 0 || r.pzr.safety > 0,
+      porv: r.pzr.relief,
+      pzrSafety: r.pzr.safety,
+      heaterBackup: r.pzr.heaterBackup,
       surge: r.pzr.surge,
       tHot: Array.from(r.tHot),
       tCold: Array.from(r.tCold),
@@ -208,6 +229,8 @@ export function buildFrame(st: PlantState): SimFrame {
       headerPressureBar: sec.pHeader * 10,
       condenserMbar: sec.pCond * 1e4,
       cwPumps: sec.cwPumps,
+      vacuumPumps: sec.vacuumPumps,
+      tCwIn: sec.tCwIn,
       fwPumps: Array.from(sec.fwPumps, (v) => v === 1),
       startupPump: sec.startupPump,
       fwHeaderBar: sec.pFwHeader * 10,
@@ -216,6 +239,18 @@ export function buildFrame(st: PlantState): SimFrame {
       bypass: sec.bypass,
       bypassFlow: sec.wBypass,
     },
+    elec: {
+      gridOk: st.elec.gridOk,
+      reserveOk: st.elec.reserveOk,
+      normalBus: st.elec.normalBus,
+      island: st.elec.island,
+      ebus: Array.from(st.elec.ebus, (v) => v === 1),
+      diesel: Array.from(st.elec.diesel),
+      dieselTimer: Array.from(st.elec.dieselTimer),
+      dieselAuto: Array.from(st.elec.dieselAuto, (v) => v === 1),
+      dieselFail: Array.from(st.elec.dieselFail, (v) => v === 1),
+      battery: Array.from(st.elec.battery),
+    },
     turbine: {
       genPowerMW: sec.pEl / 1e6,
       netMW: sec.pNet / 1e6,
@@ -223,6 +258,8 @@ export function buildFrame(st: PlantState): SimFrame {
       valve: sec.tValve,
       steamFlow: sec.wTurbine,
       rpm: (sec.speed * 60 * PLANT.GRID_HZ) / (PLANT.GEN_POLES / 2),
+      speed: sec.speed,
+      speedSp: ct.speedSp,
       phaseDeg: (sec.phase * 180) / Math.PI,
       breaker: sec.breaker,
       trip: sec.tTrip,
@@ -235,6 +272,7 @@ export function buildFrame(st: PlantState): SimFrame {
       rodAuto: ct.rodAuto,
       lAuto: ct.lAuto,
       rodBank: ct.rodBank,
+      rodSel: ct.rodSel,
       rodDir: ct.rodDir,
       rodSpeed: ct.rodDemandSpeed,
       boronMode: ct.boronMode,
@@ -242,15 +280,27 @@ export function buildFrame(st: PlantState): SimFrame {
       boronTarget: ct.boronTarget,
       pzrPAuto: ct.pzrPAuto,
       pzrPSpBar: ct.pzrPSp * 10,
+      heaterManual: ct.heaterManual,
+      sprayManual: ct.sprayManual,
+      porvManual: st.scenario.flags.porvManual === 1,
       pzrLAuto: ct.pzrLAuto,
       pzrLSp: ct.pzrLSp,
+      chargingManual: ct.chargingManual,
+      letdownSp: ct.letdownSp,
       sgLAuto: Array.from(ct.sgLAuto, (v) => v === 1),
       sgLSp: ct.sgLSp,
+      fwValveManual: Array.from(ct.fwValveManual),
       bypassAuto: ct.bypassAuto,
       bypassSpBar: ct.bypassSp * 10,
+      bypassManual: ct.bypassManual,
       reliefAuto: ct.reliefAuto,
+      reliefSpBar: ct.reliefSp * 10,
+      reliefManual: Array.from(ct.reliefManual),
       autoSync: ct.autoSync,
+      speedTarget: ct.speedTarget,
+      loadRateMWmin: (ct.loadRate * 60) / 1e6,
     },
+    prot: { lowPowerBypass: st.prot.lowPowerBypass, efwStart: st.prot.efwStart, si: st.prot.si, tripTime: st.prot.tripTime },
     alarms: { ...st.prot.alarms },
     efficiency: c.pTh > 1e6 ? (100 * sec.pEl) / c.pTh : 0,
   };
@@ -259,42 +309,86 @@ export function buildFrame(st: PlantState): SimFrame {
 /** Kompakter Trendpunkt (1 Hz Simulationszeit) für Verlaufsanzeigen */
 export interface TrendPoint {
   t: number;
+  /** Reaktorleistung (%), thermisch (MW), Generator brutto (MW) */
   power: number;
   thermal: number;
   el: number;
+  /** Primärdruck (bar), Temperaturen (°C), DH-Füllstand (%) */
   p: number;
   tAvg: number;
+  tRef: number;
   tHot: number;
   tCold: number;
   pzrLevel: number;
+  subcool: number;
+  flow: number;
+  /** Frischdampfdruck DE1/Sammler (bar), mittlerer DE-Füllstand (%), Dampf/Speisewasser gesamt (kg/s) */
   sgP: number;
+  header: number;
   sgLevel: number;
+  steam: number;
+  fw: number;
+  /** Bor (ppm), Reaktivitäten (pcm), Stabstellungen (% eingefahren) */
   boron: number;
   rho: number;
   xe: number;
   dBank: number;
+  lBank: number;
+  /** Formfaktoren und Grenzen */
+  ao: number;
+  mdnbr: number;
+  tFuelMax: number;
+  /** Turbine: Ventil (%), Drehzahl (1/min), Kondensatordruck (mbar), Umleitstation (%) */
+  valve: number;
+  rpm: number;
+  cond: number;
+  bypass: number;
 }
 
 export function trendPoint(st: PlantState): TrendPoint {
-  let dsum = 0;
-  for (const i of BANK_RODS.D) dsum += st.core.rods[i];
+  const bank = (b: BankId): number => {
+    let s = 0;
+    for (const i of BANK_RODS[b]) s += st.core.rods[i];
+    return (100 * s) / BANK_RODS[b].length;
+  };
+  let lvl = 0;
+  let steam = 0;
+  let fw = 0;
+  for (const g of st.sg) {
+    lvl += g.levelNR / st.sg.length;
+    steam += g.wSteam;
+    fw += g.wFw + g.wEfw;
+  }
+  const sec = st.sec;
   return {
     t: st.t,
     power: st.core.n * 100,
     thermal: st.core.pTh / 1e6,
-    el: st.sec.pEl / 1e6,
+    el: sec.pEl / 1e6,
     p: st.rcs.p * 10,
     tAvg: st.rcs.tAvg,
+    tRef: st.ctrl.tRef,
     tHot: st.rcs.tHot[0],
     tCold: st.rcs.tCold[0],
     pzrLevel: st.rcs.pzr.level,
+    subcool: st.rcs.subcool,
+    flow: (100 * st.rcs.Wc) / PLANT.W_CORE_NOM,
     sgP: st.sg[0].p * 10,
-    sgLevel: st.sg.reduce((a, g) => a + g.levelNR, 0) / st.sg.length,
+    header: sec.pHeader * 10,
+    sgLevel: lvl,
+    steam,
+    fw,
     boron: st.core.boron,
     rho: st.core.rho,
     xe: st.core.rhoXe,
-    dBank: dsum / BANK_RODS.D.length,
+    dBank: bank('D'),
+    lBank: bank('L'),
+    ao: st.core.ao,
+    mdnbr: Math.min(st.core.mdnbr, 10),
+    tFuelMax: st.core.tFuelMax,
+    valve: sec.tValve * 100,
+    rpm: (sec.speed * 60 * PLANT.GRID_HZ) / (PLANT.GEN_POLES / 2),
+    cond: sec.pCond * 1e4,
+    bypass: sec.bypass * 100,
   };
 }
-
-void SEC;

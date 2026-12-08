@@ -76,12 +76,21 @@ export const HYD = {
   K_C: 0,
 };
 
-/** Pumpenkennlinie (Homologie, vereinfacht): H/H0 = 1,25·s|s| + 0,1·s·q − 0,35·q|q| */
+/**
+ * Pumpenkennlinie (Homologie, vereinfacht): H/H0 = 1,25·s|s| + 0,1·s·q − k·q|q|
+ * mit k = 0,35 bei Vorwärtsströmung und k = K_REV bei Rückströmung (durchströmte, (fast) stehende Pumpe:
+ * deutlich höherer Widerstand). K_REV ist so gewählt, dass bei 3-Pumpen-Betrieb die Rückströmung durch
+ * die abgeschaltete Schleife ≈ 30 % des Schleifen-Nenndurchsatzes und der Kerndurchsatz ≈ 75 % beträgt
+ * (Größenordnung für 4-Loop-DWR; keine Rücklaufsperre modelliert).
+ */
+const K_REV = 2.0;
 export function pumpHead(s: number, q: number): number {
-  return 1.25 * s * Math.abs(s) + 0.1 * s * q - 0.35 * q * Math.abs(q);
+  const k = q < 0 ? K_REV : 0.35;
+  return 1.25 * s * Math.abs(s) + 0.1 * s * q - k * q * Math.abs(q);
 }
 function pumpHeadDq(s: number, q: number): number {
-  return 0.1 * s - 0.7 * Math.abs(q);
+  const k = q < 0 ? K_REV : 0.35;
+  return 0.1 * s - 2 * k * Math.abs(q);
 }
 
 const _ws: WaterState = { T: 0, v: 0, rho: 0, xe: 0, alpha: 0 };

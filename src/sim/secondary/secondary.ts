@@ -105,10 +105,12 @@ export function reliefFlows(sg: SgState): void {
 }
 
 /** Turbinenleistung und Generator */
-export function turbineStep(sec: SecondaryState, dt: number): void {
+export function turbineStep(sec: SecondaryState, dt: number, gridOk: boolean): void {
   // Ventil: Schnellschluss in 0,2 s, sonst begrenzte Stellgeschwindigkeit
   const dem = sec.tTrip ? 0 : clamp(sec.tValveDem, 0, 1);
-  sec.tValve = rateLimit(sec.tValve, dem, sec.tTrip ? 5 : 0.1, dt);
+  // Stellventil: normal 10 %/s; bei Lastabwurf (Überdrehzahl) schnelles Schließen über Schnellschlusskolben
+  const fast = sec.tTrip || (dem < sec.tValve - 0.05 && sec.speed > 1.01);
+  sec.tValve = rateLimit(sec.tValve, dem, fast ? (sec.tTrip ? 5 : 2) : 0.1, dt);
   const W = sec.wTurbine;
   let w = 0;
   if (sec.pHeader > sec.pCond * 1.5 && W > 0) {
@@ -118,20 +120,23 @@ export function turbineStep(sec: SecondaryState, dt: number): void {
   }
   const P = W * w * 1e3; // W
   sec.pHP = lag(sec.pHP, SEC.HP_FRAC * P, SEC.TAU_HP, dt);
-  sec.pLP = lag(sec.pLP, (1 - SEC.HP_FRAC) * P, SEC.TAU_LP, dt);
+  // Abfangventile vor den ND-Teilen schließen bei Schnellschluss und Lastabwurf (Überdrehzahl ohne Netz)
+  const intercept = sec.tTrip || (!sec.breaker && sec.speed > 1.01);
+  sec.pLP = intercept ? lag(sec.pLP, 0, 0.3, dt) : lag(sec.pLP, (1 - SEC.HP_FRAC) * P, SEC.TAU_LP, dt);
   sec.pMech = sec.pHP + sec.pLP;
   const lossW = SEC.P_WINDAGE * SEC.S_BASE * sec.speed * sec.speed;
-  if (sec.breaker && sec.gridOk) {
+  if (sec.breaker && gridOk) {
     // drehzahlstarr am Netz
     sec.speed = 1;
     sec.pEl = (sec.pMech - lossW) * SEC.ETA_GEN;
   } else {
     sec.breaker = false;
-    const acc = (sec.pMech - lossW) / SEC.S_BASE / (2 * SEC.H_GEN);
+    // Inselbetrieb: Generator trägt den Eigenbedarf
+    const acc = (sec.pMech - lossW - sec.islandLoad / SEC.ETA_GEN) / SEC.S_BASE / (2 * SEC.H_GEN);
     sec.speed = Math.max(0, sec.speed + acc * dt);
     sec.phase += 2 * Math.PI * PLANT.GRID_HZ * (sec.speed - 1) * dt;
     sec.phase = Math.atan2(Math.sin(sec.phase), Math.cos(sec.phase));
-    sec.pEl = 0;
+    sec.pEl = sec.islandLoad;
   }
 }
 
@@ -155,11 +160,11 @@ export function condenserStep(sec: SecondaryState, dt: number): void {
 }
 
 /** Speisewasser: Pumpenkennlinie + Regelventile → sg[k].wFw; Notspeisewasser */
-export function feedwaterStep(sg: SgState[], sec: SecondaryState, dt: number): void {
+export function feedwaterStep(sg: SgState[], sec: SecondaryState, dt: number, normalBus: boolean): void {
   let cap = 0;
   for (let i = 0; i < 3; i++) if (sec.fwPumps[i]) cap += SEC.FW_PUMP_NOM;
   if (sec.startupPump) cap += SEC.SU_PUMP_NOM;
-  if (!sec.busPowered) cap = 0;
+  if (!normalBus) cap = 0;
   if (cap <= 0) {
     for (const s of sg) s.wFw = 0;
     sec.pFwHeader = 0;

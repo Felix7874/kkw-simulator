@@ -8,7 +8,7 @@ import { patchPlantMaterial } from '../materials/library';
  * Begehbare 3D-Hauptwarte im Schaltanlagengebäude (Ebene +12 m).
  * Aufbau angelehnt an KWU-Warten: Wartentafel (Mosaik-Fließbild, Meldelampen, Anzeiger, Schreiber)
  * als flacher Bogen, davor Bedienpulte, dahinter Schichtleiterpult.
- * Tafelflächen sind CanvasTextures, die in M4 live aus der Simulation aktualisiert werden.
+ * Tafelflächen und Bildschirme sind CanvasTextures, die live aus der Simulation gezeichnet werden (controlRoomLive.ts).
  */
 
 export const CR = {
@@ -20,15 +20,60 @@ export const CR = {
   h: 4.6,
 };
 
+/** Live beschreibbare Fläche (Canvas → Textur) */
+export interface LiveSurface {
+  mesh: THREE.Mesh;
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+}
+
 export interface ControlRoomHandles {
-  /** Tafelsegmente mit ihren Canvas-Texturen (Index 0 = links) */
-  panels: { mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; kind: PanelKind }[];
+  /** Tafelsegmente (Index 0 = links): Hauptfläche + darüberliegendes Meldetableau-Feld */
+  panels: (LiveSurface & { kind: PanelKind; ann: LiveSurface })[];
+  /** Bildschirme des Prozessrechners auf den Pulten (3 × 3) und am Schichtleiterpult (4) */
+  screens: (LiveSurface & { kind: ScreenKind })[];
   /** Spawnpunkt für den Rundgang */
   spawn: THREE.Vector3;
   lookAt: THREE.Vector3;
 }
 
 export type PanelKind = 'reactor' | 'primary' | 'secondary' | 'turbine' | 'electrical' | 'safety';
+export type ScreenKind = 'core' | 'reactorKpi' | 'trendReactor' | 'overviewKpi' | 'alarms' | 'trendPrimary' | 'turbineKpi' | 'elecKpi' | 'trendTurbine' | 'loops';
+
+/** Leitstand-Bild, das beim Anklicken einer Tafel bzw. eines Bildschirms geöffnet wird */
+export const PANEL_PAGE: Record<PanelKind, string> = { safety: 'alarms', reactor: 'reactor', primary: 'primary', secondary: 'feedwater', turbine: 'turbine', electrical: 'electrical' };
+export const SCREEN_PAGE: Record<ScreenKind, string> = {
+  core: 'reactor',
+  reactorKpi: 'reactor',
+  trendReactor: 'trends',
+  overviewKpi: 'overview',
+  alarms: 'alarms',
+  trendPrimary: 'trends',
+  turbineKpi: 'turbine',
+  elecKpi: 'electrical',
+  trendTurbine: 'trends',
+  loops: 'primary',
+};
+const DESK_SCREENS: ScreenKind[][] = [
+  ['core', 'reactorKpi', 'trendReactor'],
+  ['overviewKpi', 'alarms', 'trendPrimary'],
+  ['turbineKpi', 'elecKpi', 'trendTurbine'],
+];
+const SUPERVISOR_SCREENS: ScreenKind[] = ['alarms', 'overviewKpi', 'trendReactor', 'loops'];
+
+/** Canvas + Textur + selbstleuchtendes Material für eine Live-Fläche */
+function liveSurface(w: number, h: number, pw: number, ph: number, emissive: number, aniso: number): LiveSurface {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = aniso;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive });
+  if (emissive >= 1) mat.color.setScalar(0.15);
+  patchPlantMaterial(mat, 'component');
+  return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat), canvas, tex };
+}
 
 const PANEL_ORDER: PanelKind[] = ['safety', 'reactor', 'reactor', 'primary', 'primary', 'secondary', 'turbine', 'electrical', 'electrical'];
 
@@ -82,24 +127,36 @@ export function buildControlRoom(model: PlantModel): ControlRoomHandles {
     // Gehäuse
     mb.addAt(box(segW, panelH + 0.6, 0.6), panelFrame, p.clone().setY(y + (panelH + 0.6) / 2).add(new THREE.Vector3(0, 0, -0.3).applyAxisAngle(UP, rotY)), new THREE.Euler(0, rotY, 0));
     mb.addAt(box(segW, 0.12, 0.8), darkMat, p.clone().setY(y + panelH + 0.66), new THREE.Euler(0, rotY, 0));
-    // Fläche mit Canvas
+    // Flächen mit Canvas: oben Meldetableau (Gefahrmeldeanlage, 0,5 m), darunter Fließbild/Instrumente (2,0 m).
+    // Getrennte Texturen, damit das Blinken der Meldefenster nur die kleine Tableau-Textur neu hochlädt.
     const kind = PANEL_ORDER[i];
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    drawPanel(canvas, kind, i);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = model.quality.anisotropy;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.05 });
-    patchPlantMaterial(mat, 'component');
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(segW - 0.08, panelH - 0.1), mat);
-    face.position.copy(p).setY(y + 0.35 + panelH / 2).add(new THREE.Vector3(0, 0, 0.005).applyAxisAngle(UP, rotY));
-    face.rotation.y = rotY;
-    face.userData.panel = i;
-    panels.push({ mesh: face, canvas, tex, kind });
+    const fw = segW - 0.08;
+    const annH = 0.5;
+    const mainH = panelH - 0.1 - annH - 0.02;
+    const main = liveSurface(512, 384, fw, mainH, 0.12, model.quality.anisotropy);
+    drawMosaic(main.canvas);
+    main.mesh.position.copy(p).setY(y + 0.4 + mainH / 2).add(new THREE.Vector3(0, 0, 0.005).applyAxisAngle(UP, rotY));
+    main.mesh.rotation.y = rotY;
+    const ann = liveSurface(512, 96, fw, annH, 0.35, model.quality.anisotropy);
+    drawMosaic(ann.canvas);
+    ann.mesh.position.copy(p).setY(y + 0.4 + mainH + 0.02 + annH / 2).add(new THREE.Vector3(0, 0, 0.005).applyAxisAngle(UP, rotY));
+    ann.mesh.rotation.y = rotY;
+    main.mesh.userData.crPage = ann.mesh.userData.crPage = PANEL_PAGE[kind];
+    panels.push({ ...main, kind, ann });
     C.addBoxCS(p.x, y + 1.5, p.z - 0.3, segW, 3, 0.8, false);
   }
+  // Bildschirme (Canvas 320 × 200 px)
+  const screens: ControlRoomHandles['screens'] = [];
+  const addScreen = (kind: ScreenKind, sw: number, sh: number, pos: THREE.Vector3, rot: THREE.Euler): void => {
+    const sf = liveSurface(320, 200, sw, sh, 1.0, model.quality.anisotropy);
+    const g = sf.canvas.getContext('2d')!;
+    g.fillStyle = '#0d1216';
+    g.fillRect(0, 0, 320, 200);
+    sf.mesh.position.copy(pos);
+    sf.mesh.rotation.copy(rot);
+    sf.mesh.userData.crPage = SCREEN_PAGE[kind];
+    screens.push({ ...sf, kind });
+  };
   // Bedienpulte vor der Tafel (3 Pultgruppen, schräge Bedienfläche)
   const consoleZ = z0 + 4.6;
   const deskTex = (() => {
@@ -123,12 +180,12 @@ export function buildControlRoom(model: PlantModel): ControlRoomHandles {
     const mTop = new THREE.Matrix4().compose(base.clone().setY(y + 0.95).add(new THREE.Vector3(0, 0, -0.1).applyAxisAngle(UP, rot)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)), new THREE.Vector3(1, 1, 1));
     mb.add(top, deskTop, mTop);
     mb.addAt(box(6.4, 0.36, 0.2), deskMat, base.clone().setY(y + 0.95).add(new THREE.Vector3(0, 0, -0.42).applyAxisAngle(UP, rot)), new THREE.Euler(0, rot, 0));
-    // Bildschirme des Prozessrechners
+    // Bildschirme des Prozessrechners (live)
     for (let s = 0; s < 3; s++) {
       const sp = base.clone().setY(y + 1.45).add(new THREE.Vector3((s - 1) * 1.9, 0, -0.35).applyAxisAngle(UP, rot));
       mb.addAt(box(0.9, 0.62, 0.06), darkMat, sp, new THREE.Euler(-0.15, rot, 0));
-      mb.addAt(box(0.82, 0.52, 0.01), M.get('screen'), sp.clone().add(new THREE.Vector3(0, 0, 0.035).applyAxisAngle(UP, rot)), new THREE.Euler(-0.15, rot, 0));
       mb.addAt(box(0.08, 0.3, 0.08), darkMat, sp.clone().setY(y + 1.05), new THREE.Euler(0, rot, 0));
+      addScreen(DESK_SCREENS[k][s], 0.82, 0.52, sp.clone().add(new THREE.Vector3(0, 0, 0.033).applyAxisAngle(UP, rot)), new THREE.Euler(-0.15, rot, 0));
     }
     // Stühle
     for (const dx of [-1.6, 1.6]) {
@@ -148,7 +205,7 @@ export function buildControlRoom(model: PlantModel): ControlRoomHandles {
     for (let s = 0; s < 4; s++) {
       const sp = p.clone().setY(y + 1.35).add(new THREE.Vector3((s - 1.5) * 1.2, 0, -0.25));
       mb.addAt(box(1.0, 0.62, 0.05), darkMat, sp, new THREE.Euler(-0.12, 0, 0));
-      mb.addAt(box(0.92, 0.54, 0.01), M.get('screen'), sp.clone().add(new THREE.Vector3(0, 0, 0.03)), new THREE.Euler(-0.12, 0, 0));
+      addScreen(SUPERVISOR_SCREENS[s], 0.92, 0.54, sp.clone().add(new THREE.Vector3(0, 0, 0.028)), new THREE.Euler(-0.12, 0, 0));
     }
     mb.addAt(box(0.4, 0.04, 0.3), darkMat, p.clone().setY(y + 1.0).add(new THREE.Vector3(1.8, 0, 0.1)));
     C.addBoxCS(p.x, y + 0.6, p.z, 5.2, 1.2, 1.2, false);
@@ -172,7 +229,8 @@ export function buildControlRoom(model: PlantModel): ControlRoomHandles {
     mb.addAt(new THREE.PlaneGeometry(3.2, 0.8).rotateY(-Math.PI / 2), m, new THREE.Vector3(x1 - 0.02, y + 3.4, cz + 2));
   }
   const g = mb.build({ castShadow: false });
-  for (const pnl of panels) g.add(pnl.mesh);
+  for (const pnl of panels) g.add(pnl.mesh, pnl.ann.mesh);
+  for (const sc of screens) g.add(sc.mesh);
   model.add('controlRoom', g, { explode: new THREE.Vector3(0, 30, -10), labelOffset: new THREE.Vector3(0, 2, 0) });
   // Raumlicht (nur Medium+, sonst Emissive allein)
   if (model.quality.level !== 'low') {
@@ -181,140 +239,28 @@ export function buildControlRoom(model: PlantModel): ControlRoomHandles {
     l.castShadow = false;
     g.add(l);
   }
-  return { panels, spawn: new THREE.Vector3(cx + 4, y, z1 - 1.2), lookAt: new THREE.Vector3(cx, y + 1.6, z0) };
+  return { panels, screens, spawn: new THREE.Vector3(cx + 4, y, z1 - 1.2), lookAt: new THREE.Vector3(cx, y + 1.6, z0) };
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Prozedurale Wartentafel (Mosaik-Fließbild, Meldelampen, Rundinstrumente, Schreiber) */
-export function drawPanel(c: HTMLCanvasElement, kind: PanelKind, seed: number): void {
+/** Leere Mosaik-Tafelfläche (KWU-typisch hellgrau, Rasterfugen); der Inhalt wird live gezeichnet (controlRoomLive.ts). */
+export function drawMosaic(c: HTMLCanvasElement): void {
   const g = c.getContext('2d')!;
-  const W = c.width;
-  const H = c.height;
-  let s = seed * 9301 + 49297;
-  const rnd = (): number => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-  // Mosaikraster (KWU-typisch hellgrau)
   g.fillStyle = '#c8c6be';
-  g.fillRect(0, 0, W, H);
+  g.fillRect(0, 0, c.width, c.height);
   g.strokeStyle = 'rgba(0,0,0,0.08)';
   g.lineWidth = 1;
-  for (let x = 0; x < W; x += 12) {
-    g.beginPath();
+  g.beginPath();
+  for (let x = 0; x < c.width; x += 12) {
     g.moveTo(x + 0.5, 0);
-    g.lineTo(x + 0.5, H);
-    g.stroke();
+    g.lineTo(x + 0.5, c.height);
   }
-  for (let y = 0; y < H; y += 12) {
-    g.beginPath();
+  for (let y = 0; y < c.height; y += 12) {
     g.moveTo(0, y + 0.5);
-    g.lineTo(W, y + 0.5);
-    g.stroke();
+    g.lineTo(c.width, y + 0.5);
   }
-  // Meldefeld oben (Gefahrmeldeanlage)
-  for (let r = 0; r < 4; r++)
-    for (let k = 0; k < 16; k++) {
-      const on = rnd() < 0.05;
-      g.fillStyle = on ? (rnd() < 0.5 ? '#ffb020' : '#ff3b30') : '#e8e4d6';
-      g.fillRect(8 + k * 31, 8 + r * 18, 27, 14);
-      g.strokeStyle = '#7a776e';
-      g.strokeRect(8 + k * 31 + 0.5, 8 + r * 18 + 0.5, 27, 14);
-    }
-  // Fließbild
-  const colors: Record<PanelKind, string> = {
-    reactor: '#b0302a',
-    primary: '#b0302a',
-    secondary: '#2f7d3a',
-    turbine: '#2f7d3a',
-    electrical: '#2a5fa8',
-    safety: '#c88a10',
-  };
-  g.strokeStyle = colors[kind];
-  g.lineWidth = 6;
-  g.lineCap = 'square';
-  const yb = 100;
-  for (let k = 0; k < 4; k++) {
-    g.beginPath();
-    const x = 40 + k * 120;
-    g.moveTo(x, yb + 20);
-    g.lineTo(x, yb + 120 + rnd() * 60);
-    g.lineTo(x + 60 + rnd() * 40, yb + 120 + rnd() * 60);
-    g.stroke();
-    // Armaturensymbole
-    g.fillStyle = '#e9e7df';
-    g.strokeStyle = '#333';
-    g.lineWidth = 2;
-    const vy = yb + 60;
-    g.beginPath();
-    g.moveTo(x - 10, vy - 8);
-    g.lineTo(x + 10, vy + 8);
-    g.lineTo(x + 10, vy - 8);
-    g.lineTo(x - 10, vy + 8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillStyle = rnd() < 0.7 ? '#2fbf4a' : '#e23b2e';
-    g.beginPath();
-    g.arc(x + 18, vy, 4, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = colors[kind];
-    g.lineWidth = 6;
-  }
-  // Rundinstrumente
-  for (let k = 0; k < 4; k++) {
-    const x = 64 + k * 124;
-    const y = 330;
-    g.fillStyle = '#1d1f22';
-    g.beginPath();
-    g.arc(x, y, 40, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#f2f0e8';
-    g.beginPath();
-    g.arc(x, y, 34, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = '#222';
-    g.lineWidth = 1.5;
-    for (let t = 0; t <= 10; t++) {
-      const a = Math.PI * 0.75 + (t / 10) * Math.PI * 1.5;
-      g.beginPath();
-      g.moveTo(x + Math.cos(a) * 26, y + Math.sin(a) * 26);
-      g.lineTo(x + Math.cos(a) * 32, y + Math.sin(a) * 32);
-      g.stroke();
-    }
-    const a = Math.PI * 0.75 + (0.55 + rnd() * 0.3) * Math.PI * 1.5;
-    g.strokeStyle = '#c0201a';
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + Math.cos(a) * 28, y + Math.sin(a) * 28);
-    g.stroke();
-  }
-  // Schreiber und Digitalanzeigen
-  for (let k = 0; k < 3; k++) {
-    const x = 20 + k * 165;
-    g.fillStyle = '#26292d';
-    g.fillRect(x, 400, 150, 96);
-    g.fillStyle = '#f4f1e6';
-    g.fillRect(x + 8, 408, 134, 58);
-    g.strokeStyle = '#1b5fc0';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    let v = 30;
-    for (let t = 0; t < 134; t += 3) {
-      v += (rnd() - 0.5) * 4;
-      v = Math.max(8, Math.min(50, v));
-      if (t === 0) g.moveTo(x + 8 + t, 408 + v);
-      else g.lineTo(x + 8 + t, 408 + v);
-    }
-    g.stroke();
-    g.fillStyle = '#0a0a0a';
-    g.fillRect(x + 8, 472, 134, 18);
-    g.fillStyle = '#ff5a2a';
-    g.font = 'bold 15px monospace';
-    g.fillText((100 * rnd()).toFixed(1).padStart(6, ' '), x + 40, 487);
-  }
+  g.stroke();
 }
 
 function drawDesk(c: HTMLCanvasElement): void {

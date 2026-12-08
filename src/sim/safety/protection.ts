@@ -72,7 +72,6 @@ export function protectionStep(st: PlantState, events: SimEvent[]): void {
   const c = st.core;
   const r = st.rcs;
   const p = st.prot;
-  const a = p.alarms;
   const powerOp = c.n > 0.1;
   const hot = r.tAvg > 260;
   const check = (cond: boolean, cause: string) => {
@@ -103,24 +102,4 @@ export function protectionStep(st: PlantState, events: SimEvent[]): void {
     for (let k = 0; k < 4; k++) sec.efw[k] = 1;
     events.push({ t: st.t, code: 'efw.start', sev: 2 });
   }
-  // Warnungen (für Annunciator; Flanken als Ereignis)
-  const setAlarm = (key: string, on: boolean, sev = 1) => {
-    if (on && !a[key]) events.push({ t: st.t, code: `alarm.${key}`, sev });
-    a[key] = on;
-  };
-  setAlarm('pzrPressHigh', r.p > 16.3);
-  setAlarm('pzrPressLow', hot && r.p < 15.2);
-  setAlarm('pzrLevelHigh', r.pzr.level > 75);
-  setAlarm('pzrLevelLow', hot && r.pzr.level < 20);
-  setAlarm('tavgDev', powerOp && Math.abs(r.tAvg - st.ctrl.tRef) > 3);
-  setAlarm('sgLevelDev', st.sg.some((s) => Math.abs(s.levelNR - st.ctrl.sgLSp) > 10) && hot);
-  setAlarm('fluxHigh', c.n > 1.03, 2);
-  setAlarm('dnbrLow', c.n > 0.05 && c.mdnbr < 1.6, 2);
-  setAlarm('aoDev', powerOp && Math.abs(c.ao) > 10);
-  setAlarm('rodInsertionLimit', powerOp && st.core.rods[BANK_RODS.D[0]] > 0.6);
-  setAlarm('pzrRelief', r.pzr.relief > 0 || r.pzr.safety > 0, 2);
-  setAlarm('sgRelief', st.sg.some((s) => s.relief > 0.02 || s.safety > 0), 1);
-  setAlarm('condVacuum', sec.pCond > 0.015 && sec.speed > 0.1);
-  setAlarm('subcoolLow', r.subcool < 15, 2);
-  setAlarm('xenonTransient', Math.abs(c.rhoXe) > 3200);
 }

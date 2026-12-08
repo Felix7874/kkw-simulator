@@ -282,8 +282,6 @@ function initSecondary(st: PlantState, online: boolean): void {
   sec.pHeader = sg[0].p - dp;
   sec.cwPumps = 4;
   sec.vacuumPumps = true;
-  sec.gridOk = true;
-  sec.busPowered = true;
   const ctrl = st.ctrl;
   ctrl.bypassSp = pSatMPa(PLANT.TAVG_0 + 0.5);
   if (online) {

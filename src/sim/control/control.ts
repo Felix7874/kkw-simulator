@@ -2,6 +2,7 @@ import { PLANT } from '../core/constants';
 import { BANK_RODS, RODS, type BankId } from '../core/coreLayout';
 import { clamp, lag, rateLimit } from '../core/math';
 import { hLiquid } from '../water/props';
+import { anyEbus } from '../electrical/electrical';
 import { loopNode, L_CL, SPRAY_LOOPS } from '../thermal/rcs';
 import { SEC } from '../secondary/secondary';
 import type { PlantState } from '../state';
@@ -82,7 +83,13 @@ export function rodControl(st: PlantState, dt: number): void {
     return;
   }
   // Handfahren hat Vorrang
-  if (ct.rodBank !== 'none' && ct.rodDir !== 0) {
+  if (ct.rodBank === 'rod' && ct.rodDir !== 0) {
+    const i = ct.rodSel;
+    if (i >= 0 && i < c.rods.length && !c.rodStuck[i] && c.rodDrop[i] < 0) c.rods[i] = clamp(c.rods[i] + ct.rodDir * vmax * dt, 0, 1);
+    ct.rodDemandSpeed = ct.rodDir;
+    return;
+  }
+  if (ct.rodBank !== 'none' && ct.rodBank !== 'rod' && ct.rodDir !== 0) {
     moveBank(st, ct.rodBank, ct.rodDir * vmax, dt);
     ct.rodDemandSpeed = ct.rodDir;
     return;
@@ -112,7 +119,7 @@ export function boronControl(st: PlantState, dt: number): void {
   const c = st.core;
   if (ct.boronMode === 'borate' && c.boron >= ct.boronTarget - 0.5) ct.boronMode = 'auto';
   if (ct.boronMode === 'dilute' && c.boron <= ct.boronTarget + 0.5) ct.boronMode = 'auto';
-  if (ct.boronMode === 'auto' || !st.sec.busPowered) {
+  if (ct.boronMode === 'auto' || !anyEbus(st)) {
     r.makeup = 0;
     r.makeupPpm = c.boron;
   } else {
@@ -130,7 +137,9 @@ export function pzrControl(st: PlantState, dt: number): void {
   const ct = st.ctrl;
   const r = st.rcs;
   const pz = r.pzr;
-  const powered = st.sec.busPowered;
+  // Grundheizer am Eigenbedarf, Zusatzheizer und Volumenregelung an den Notstromschienen
+  const normal = st.elec.normalBus;
+  const powered = anyEbus(st);
   // Druck
   if (ct.pzrPAuto) {
     const e = r.p - ct.pzrPSp;
@@ -143,8 +152,8 @@ export function pzrControl(st: PlantState, dt: number): void {
     pz.heaterBackup = ct.heaterManual > 0.5;
     pz.spray = clamp(ct.sprayManual, 0, 1);
   }
-  const heaterOk = powered && pz.level > 12;
-  pz.heaterPower = heaterOk ? pz.heaterProp * PLANT.PZR_HEATER_BASE + (pz.heaterBackup ? PLANT.PZR_HEATER_BACKUP : 0) : 0;
+  const heaterOk = pz.level > 12;
+  pz.heaterPower = heaterOk ? (normal ? pz.heaterProp * PLANT.PZR_HEATER_BASE : 0) + (pz.heaterBackup && powered ? PLANT.PZR_HEATER_BACKUP : 0) : 0;
   const sDrive = (r.pumpSpeed[SPRAY_LOOPS[0]] ** 2 + r.pumpSpeed[SPRAY_LOOPS[1]] ** 2) / 2;
   pz.sprayW = CTRL.SPRAY_MAX * pz.spray * Math.min(1, sDrive);
   // Abblase-/Sicherheitsventile (Hysterese)
@@ -193,15 +202,22 @@ export function turbineControl(st: PlantState, dt: number): void {
     return;
   }
   if (!sec.breaker) {
-    if (ct.turbineMode === 'load') ct.turbineMode = 'speed';
+    if (ct.turbineMode === 'load') {
+      // Lastabwurf: Drehzahlregelung übernimmt mit Nenndrehzahl als Sollwert (Eigenbedarf ≈ 5 % Ventilhub)
+      ct.turbineMode = 'speed';
+      ct.speedTarget = 1;
+      ct.speedSp = 1;
+      ct.turbineI = Math.min(ct.turbineI, 0.06);
+    }
     // Drehzahlsollwert-Rampe 0,5 %/s, Synchronisierschlupf +0,15 %
     let target = ct.speedTarget;
     if (ct.autoSync && target >= 1 && Math.abs(sec.speed - 1) < 0.004) target = 1.0015;
     ct.speedSp = rateLimit(ct.speedSp, target, 0.005, dt);
+    // PI-Drehzahlregler: Statik 5 % (Kp = 20), Nachstellzeit ≈ 10 s
     const e = ct.speedSp - sec.speed;
-    ct.turbineI = clamp(ct.turbineI + 0.08 * e * dt, 0, 0.3);
-    sec.tValveDem = clamp(ct.turbineI + 1.0 * e, 0, 0.3);
-    if (ct.autoSync && ct.speedTarget >= 1 && sec.gridOk && Math.abs(sec.speed - 1) < 0.002 && Math.abs(sec.phase) < (10 * Math.PI) / 180) {
+    ct.turbineI = clamp(ct.turbineI + 2 * e * dt, 0, 0.3);
+    sec.tValveDem = clamp(ct.turbineI + 20 * e, 0, 0.3);
+    if (ct.autoSync && ct.speedTarget >= 1 && st.elec.gridOk && Math.abs(sec.speed - 1) < 0.002 && Math.abs(sec.phase) < (10 * Math.PI) / 180) {
       sec.breaker = true;
       ct.turbineMode = 'load';
       ct.loadSp = 0.02 * PLANT.P_EL_NOM;
@@ -247,10 +263,15 @@ export function reliefControl(st: PlantState): void {
 export function pumpsStep(st: PlantState, dt: number): void {
   const r = st.rcs;
   for (let k = 0; k < 4; k++) {
-    const on = r.pumpOn[k] && st.sec.busPowered;
+    const on = r.pumpOn[k] && st.elec.normalBus;
     const s = r.pumpSpeed[k];
     if (on) r.pumpSpeed[k] = 1 + (s - 1) * Math.exp(-dt / PLANT.PUMP_TAU_START);
-    else r.pumpSpeed[k] = s / (1 + (s * dt) / PLANT.PUMP_TAU_COAST);
+    else {
+      // Auslauf: hydraulisches Moment ∝ s² (→ s = 1/(1 + t/τ)) plus Lager-/Dichtungsreibung bei kleiner
+      // Drehzahl (≈ 0,0015 1/s), damit die Pumpe nach ≈ 2–3 min wirklich steht.
+      const s2 = s / (1 + (s * dt) / PLANT.PUMP_TAU_COAST);
+      r.pumpSpeed[k] = s2 < 0.25 ? Math.max(0, s2 - 0.0015 * dt) : s2;
+    }
     if (r.pumpSpeed[k] < 1e-4) r.pumpSpeed[k] = 0;
   }
 }

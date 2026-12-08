@@ -69,6 +69,7 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
     this.orbit.update();
 
     window.addEventListener('keydown', (e) => {
+      if (!this.inputEnabled) return;
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
       this.keys.add(e.code);
       if (e.code === 'Space' && this.mode === 'walk' && this.onGround) {
@@ -110,6 +111,14 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
         /* Esc gibt nur die Maus frei – Moduswechsel per UI */
       }
     });
+  }
+
+  /** Tastatursteuerung der Kamera (aus, solange z. B. der 2D-Leitstand offen ist) */
+  inputEnabled = true;
+  setInputEnabled(on: boolean): void {
+    this.inputEnabled = on;
+    this.keys.clear();
+    if (!on && document.pointerLockElement) document.exitPointerLock();
   }
 
   setMode(mode: CamMode): void {

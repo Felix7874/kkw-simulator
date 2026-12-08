@@ -10,7 +10,7 @@ export type Command =
   | { type: 'resetTrip' }
   | { type: 'rodAuto'; on: boolean }
   | { type: 'lAuto'; on: boolean }
-  | { type: 'rodMove'; bank: BankId | 'none'; dir: number }
+  | { type: 'rodMove'; bank: BankId | 'none' | 'rod'; dir: number; rod?: number }
   | { type: 'boron'; mode: BoronMode; rate?: number; target?: number }
   | { type: 'pzrPressAuto'; on: boolean }
   | { type: 'pzrPressSp'; bar: number }
@@ -43,6 +43,8 @@ export type Command =
   | { type: 'cwPumps'; n: number }
   | { type: 'vacuum'; on: boolean }
   | { type: 'grid'; ok: boolean }
+  | { type: 'reserveGrid'; ok: boolean }
+  | { type: 'diesel'; train: number; action: 'start' | 'stop' | 'auto' | 'manual' }
   | { type: 'lowPowerBypass'; on: boolean }
   | { type: 'flag'; key: string; value: number }
   | { type: 'rodStuck'; rod: number; on: boolean }

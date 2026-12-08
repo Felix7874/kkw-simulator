@@ -15,6 +15,8 @@ export class SimClient {
   actualRate = 0;
   paused = false;
   readonly trend: TrendPoint[] = [];
+  /** verdichteter Verlauf (alle 30 s Simulationszeit, 24 h) für lange Zeitfenster */
+  readonly trendLong: TrendPoint[] = [];
   private frameL: Listener<SimFrame>[] = [];
   private eventL: Listener<SimEvent>[] = [];
   private readyL: Listener<string>[] = [];
@@ -39,17 +41,23 @@ export class SimClient {
         if (m.trend.length) {
           // nach Zurückspulen: Verlauf ab Sprungpunkt ersetzen
           const t0 = m.trend[0].t;
-          while (this.trend.length && this.trend[this.trend.length - 1].t >= t0) this.trend.pop();
+          this.truncate(t0 - 1e-6);
           this.trend.push(...m.trend);
           if (this.trend.length > 3600) this.trend.splice(0, this.trend.length - 3600);
+          for (const p of m.trend) {
+            const last = this.trendLong[this.trendLong.length - 1];
+            if (!last || p.t - last.t >= 30 - 1e-6) this.trendLong.push(p);
+          }
+          if (this.trendLong.length > 2880) this.trendLong.splice(0, this.trendLong.length - 2880);
         } else if (this.trend.length && this.trend[this.trend.length - 1].t > m.frame.time + 1) {
-          while (this.trend.length && this.trend[this.trend.length - 1].t > m.frame.time) this.trend.pop();
+          this.truncate(m.frame.time);
         }
         for (const e of m.events) for (const l of this.eventL) l(e);
         for (const l of this.frameL) l(m.frame);
         break;
       case 'ready':
         this.trend.length = 0;
+        this.trendLong.length = 0;
         for (const l of this.readyL) l(m.scenario);
         break;
       case 'saved':
@@ -62,6 +70,12 @@ export class SimClient {
       case 'snapshots':
         break;
     }
+  }
+
+  /** Verlauf nach Zeitpunkt t verwerfen (Zurückspulen) */
+  private truncate(t: number): void {
+    while (this.trend.length && this.trend[this.trend.length - 1].t > t) this.trend.pop();
+    while (this.trendLong.length && this.trendLong[this.trendLong.length - 1].t > t) this.trendLong.pop();
   }
 
   onFrame(l: Listener<SimFrame>): void {

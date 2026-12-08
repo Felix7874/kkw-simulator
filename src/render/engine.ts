@@ -184,12 +184,18 @@ export class Engine {
     this.running = false;
   }
 
+  /** Mindestabstand zwischen zwei gerenderten Bildern (s); 0 = jedes Bild. Spart GPU-Last, wenn die 3D-Ansicht verdeckt ist. */
+  renderInterval = 0;
+  private lastRender = -1;
+
   private frame(): void {
     const dt = Math.min(0.1, this.timer.getDelta());
     this.time += dt;
     for (const cb of this.callbacks) cb(dt, this.time);
     for (const cb of this.lateCallbacks) cb(dt, this.time);
     this.updateShadowFrustum();
+    if (this.renderInterval > 0 && this.time - this.lastRender < this.renderInterval) return;
+    this.lastRender = this.time;
     if (this.bloomPass) this.bloomPass.strength = this.bloomStrength;
     this.render();
   }

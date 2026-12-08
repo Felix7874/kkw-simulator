@@ -226,10 +226,30 @@ export interface SecondaryState {
   tFw: number;
   /** Notspeisewasser-Stränge (4) laufen */
   efw: Uint8Array;
-  /** Netz verfügbar, Eigenbedarf versorgt, Notstromdiesel (4) */
+  /** Lastabwurf auf Eigenbedarf: Last des Generators im Inselbetrieb (W) */
+  islandLoad: number;
+}
+
+/**
+ * Elektrische Energieversorgung (vereinfacht, nur Verfügbarkeitslogik):
+ * 380-kV-Netz (Maschinentrafo), Reservenetz (Anfahrtrafo), Eigenbedarfsschienen (Normalnetz),
+ * 4 Notstromschienen mit je einem Notstromdiesel, 4 Batterien (Gleichstrom, unterbrechungsfrei).
+ */
+export interface ElectricalState {
   gridOk: boolean;
-  busPowered: boolean;
+  reserveOk: boolean;
+  /** Eigenbedarf (Normalschienen) versorgt; Inselbetrieb über Generator */
+  normalBus: boolean;
+  island: boolean;
+  /** Notstromschienen versorgt (4) */
+  ebus: Uint8Array;
+  /** Diesel: 0 aus, 1 startet, 2 läuft; Startzeitgeber (s); Automatik; Ausfall (Störung) */
   diesel: Uint8Array;
+  dieselTimer: Float64Array;
+  dieselAuto: Uint8Array;
+  dieselFail: Uint8Array;
+  /** Batterie-Ladezustand (0…1) */
+  battery: Float64Array;
 }
 
 export type BoronMode = 'auto' | 'borate' | 'dilute';
@@ -239,8 +259,9 @@ export interface ControlState {
   /** Steuerstab-Automatik (D-Bank: Kühlmitteltemperatur) und L-Bank (Achsiale Leistungsverteilung) */
   rodAuto: boolean;
   lAuto: boolean;
-  /** Handfahrbefehl: Bank und Richtung (+1 = einfahren, −1 = ausfahren) */
-  rodBank: BankId | 'none';
+  /** Handfahrbefehl: Bank (oder Einzelstab 'rod' mit rodSel) und Richtung (+1 = einfahren, −1 = ausfahren) */
+  rodBank: BankId | 'none' | 'rod';
+  rodSel: number;
   rodDir: number;
   rodDemandSpeed: number;
   tRef: number;
@@ -312,6 +333,7 @@ export interface PlantState {
   rcs: RcsState;
   sg: SgState[];
   sec: SecondaryState;
+  elec: ElectricalState;
   ctrl: ControlState;
   prot: ProtectionState;
   /** freie Szenario-Daten (Störungen, Zeitmarken) */
@@ -484,14 +506,25 @@ export function createEmptyState(): PlantState {
     pFwHeader: 0,
     tFw: 0,
     efw: new Uint8Array(4),
+    islandLoad: 0,
+  };
+  const elec: ElectricalState = {
     gridOk: true,
-    busPowered: true,
+    reserveOk: true,
+    normalBus: true,
+    island: false,
+    ebus: new Uint8Array(4).fill(1),
     diesel: new Uint8Array(4),
+    dieselTimer: f(4),
+    dieselAuto: new Uint8Array(4).fill(1),
+    dieselFail: new Uint8Array(4),
+    battery: f(4).fill(1),
   };
   const ctrl: ControlState = {
     rodAuto: true,
     lAuto: false,
     rodBank: 'none',
+    rodSel: 0,
     rodDir: 0,
     rodDemandSpeed: 0,
     tRef: 0,
@@ -540,5 +573,5 @@ export function createEmptyState(): PlantState {
     alarms: {},
     generatorMisSync: false,
   };
-  return { t: 0, steps: 0, core, rcs, sg, sec, ctrl, prot, scenario: { id: 'free', t0: 0, flags: {} }, seed: 12345 };
+  return { t: 0, steps: 0, core, rcs, sg, sec, elec, ctrl, prot, scenario: { id: 'free', t0: 0, flags: {} }, seed: 12345 };
 }
