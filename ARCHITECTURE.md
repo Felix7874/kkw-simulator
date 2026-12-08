@@ -1,0 +1,158 @@
+# Architektur – KKW-Simulator „Konvoi-S“ (fiktive Anlage)
+
+> Vereinfachte Bildungssimulation, nicht für reale Anlagen geeignet.
+
+## 1. Leitprinzipien
+
+1. **Simulation strikt getrennt vom Rendering.** Alles unter `src/sim/` ist reines TypeScript ohne DOM-,
+   Three.js- oder Worker-Abhängigkeiten. Es läuft identisch im Web Worker, in Vitest (headless) und
+   theoretisch in Node.
+2. **Deterministisch.** Feste Zeitschritte, keine `Math.random()`-Aufrufe in der Simulation, nur ein
+   gesäter PRNG (`mulberry32`). Gleicher Startzustand + gleiche Befehlsfolge ⇒ gleiches Ergebnis.
+3. **Physik vor Animation.** Jede Animation (Strömungspartikel, Dampffahne, Turbinendrehzahl,
+   Heatmaps) wird aus Simulationsgrößen abgeleitet, nie umgekehrt.
+4. **Ehrlichkeit.** Jede Vereinfachung steht in `docs/SOURCES.md` und im Infopanel („Modellgrenzen“).
+5. **Statisch & kostenlos.** Keine Backends, keine Keys. Build = statischer Ordner `dist/`.
+
+## 2. Technologie
+
+| Bereich | Wahl | Begründung |
+|---|---|---|
+| Sprache | TypeScript (strict) | Typsicherheit für Physik und UI |
+| Build | Vite | schnell, Worker-Support, statischer Output |
+| 3D | Three.js (WebGL2) + Addons (EffectComposer, GTAO, Bloom, Sky, CSS2DRenderer) | ausgereift, MIT |
+| UI | Vanilla TS + kleine DOM-Helfer, SVG/Canvas für Instrumente | kein Framework-Overhead, volle Kontrolle über 60 FPS |
+| Tests | Vitest | gleiche Toolchain wie Vite |
+| Audio | Web Audio API, prozedural | lizenzfrei |
+| Speicher | localStorage (Einstellungen, Ranking) + IndexedDB (Spielstände) + Datei-Export (JSON) | ohne Server |
+
+## 3. Modulübersicht
+
+```
+src/
+├── main.ts                 Bootstrap: Engine, SimClient, UI verdrahten
+├── app/                    Anwendungszustand, Einstellungen, i18n (DE/EN), Event-Bus
+├── sim/                    ★ reine Simulation (headless-fähig)
+│   ├── core/               Konstanten (Anlagendaten), Typen, PRNG, Mathe-Helfer
+│   ├── water/              IAPWS-IF97 (Regionen 1, 2, 4) + vorberechnete Tabellen
+│   ├── neutronics/         Punktkinetik (6 Gruppen), Reaktivitätsbilanz, Xe/I/Sm/Pm,
+│   │                       Nachzerfallswärme, axiale 1D-Diffusion, radiale 2D-Diffusion (193 BE),
+│   │                       Abbrand
+│   ├── thermal/            Brennstab (radial, 10 axiale Knoten), Heißkanal/DNBR,
+│   │                       Primärkreis (Knotennetz, globaler Drucklöser), Druckhalter,
+│   │                       HKMP & Schleifenimpuls, Dampferzeuger (4× Gleichgewichtsmodell)
+│   ├── secondary/          Frischdampf-Sammler, Turbine, Generator/Netz-Synchronisation,
+│   │                       Kondensator/Kühlturm, Speisewasser, Umleitstation
+│   ├── electrical/         Netz, Trafos, Eigenbedarf, Notstromschienen, Diesel, Batterien
+│   ├── control/            PID-Bausteine, Stab-, Druck-, Füllstands-, Speisewasser-,
+│   │                       Turbinen-, Borregelung, Leistungsbegrenzung
+│   ├── safety/             Reaktorschutz (RESA-Kriterien, STEW), Verriegelungen,
+│   │                       Notkühlung (Druckspeicher, HD/ND-Einspeisung, Flutbehälter),
+│   │                       Sicherheitsbehälter (Druck, H₂, Rekombinatoren, Venting)
+│   ├── alarms/             Annunciator-Definitionen, Prioritäten, Blinklogik-Zustände
+│   ├── scenarios/          Störfall-Szenarien, Fehlerinjektion, Auswertung/Score
+│   ├── plant.ts            Klasse `Plant`: Zustand + `step(dt)` + `apply(cmd)`
+│   ├── commands.ts         Typisierte Bedienbefehle
+│   └── frame.ts            Kompakter Zustands-„Frame“ für das Rendering/UI
+├── worker/
+│   ├── sim.worker.ts       Fester Zeittakt, Zeitraffer, Pause/Schritt, Snapshot-Ringpuffer (Replay)
+│   └── simClient.ts        Proxy im Hauptthread (postMessage, typisiert)
+├── render/
+│   ├── engine.ts           WebGLRenderer, EffectComposer, Render-Loop, Qualitätsstufen
+│   ├── quality.ts          Auto-Erkennung (GPU-String + FPS-Messung) Low/Medium/High/Ultra
+│   ├── materials/          Prozedurale PBR-Texturen (Beton, Stahl, Gitterrost, Normal/Roughness)
+│   ├── plant/              Prozedurale Bauteil-Generatoren (Gebäude, RDB, Kern, Schleifen, …)
+│   ├── environment/        Himmel, Sonne, Tageszeit, Wetter, Gelände, Fluss
+│   ├── fx/                 Dampf (Kühlturm), Strömungspartikel, Wasser, Tscherenkow
+│   ├── viz/                X-Ray, Schnittebenen, Explosion, Ebenen, Heatmaps
+│   ├── cameras/            Orbit, Flug, First-Person mit Kollision, Fokusfahrten, Touren, Foto
+│   └── picking.ts          Raycasting, Hover-Labels, Komponentenauswahl
+├── ui/                     HUD, Toolbar, Panels, 2D-Leitstand, Widgets, Szenario-/Guided-UI
+└── audio/                  Prozedurales Sound-Design
+tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
+```
+
+## 4. Datenfluss
+
+```
+ ┌──────────────── Hauptthread ────────────────┐            ┌──────────── Web Worker ────────────┐
+ │                                              │  Command   │                                     │
+ │  UI (Leitstand, Panels) ──── cmd ───────────────────────► │  Plant.apply(cmd)                   │
+ │                                              │            │      │                              │
+ │  SimClient ◄──────────── SimFrame (≈20 Hz) ◄──────────────│  loop: n × Plant.step(dt_fix)       │
+ │     │  latestFrame                            │            │      │   (n = Zeitraffer × Δt_wall) │
+ │     ├──► Renderer (60 FPS liest Frame,        │            │  Snapshot-Ringpuffer (Replay)       │
+ │     │     interpoliert, Partikel/Heatmaps)    │            │  Trend-Puffer (Bandschreiber)       │
+ │     ├──► UI-Update (≈10 Hz, nur Diffs)        │            └─────────────────────────────────────┘
+ │     └──► Audio (Pegel aus Drehzahlen/Alarmen) │
+ └──────────────────────────────────────────────┘
+```
+
+* **Commands** sind kleine, serialisierbare Objekte (`{type:'rodBankMove', bank:'D', dir:+1}`).
+  Sie werden mit dem Simulationszeitpunkt protokolliert (Schichtbuch, Replay, Bewertung).
+* **SimFrame** ist ein flaches, strukturiert klonbares Objekt (~10 kB) mit allen Anzeigegrößen,
+  der 193-BE-Leistungskarte, axialen Profilen, Alarmzuständen und Ereignissen seit dem letzten Frame.
+* Das Rendering kennt **keine** Physik; es liest nur Frames.
+
+## 5. Simulationskern (Kurzfassung)
+
+| Teilmodell | Verfahren | Zeitschritt |
+|---|---|---|
+| Punktkinetik (6 verzögerte Gruppen + Quelle) | implizites Euler-Verfahren, analytische Elimination der Vorläufer | Subschritte 5–10 ms |
+| Reaktivität | Stäbe (S-Kurve je Bank), Bor, Doppler (√T), Moderatordichte (bordichteabhängig), Xe, Sm, Abbrand | pro TH-Schritt |
+| Xe/I, Sm/Pm | ODEs pro axialem Knoten (20) – ermöglicht Xenon-Schwingungen | pro TH-Schritt |
+| Leistungsform | axial: 1D-Ein-Gruppen-Diffusion (20 Knoten), radial: 2D-Diffusion auf 193 BE (Synthese) | 1 s Simulationszeit |
+| Nachzerfallswärme | Summe von Exponentialtermen, gefittet an Way-Wigner, mit Betriebsgeschichte | pro TH-Schritt |
+| Brennstab | radiale Wärmeleitung (Pellet 4 Ringe, Spalt, Hülle), implizit, 10 axiale Knoten, Heißstab | 0,1 s |
+| Primärkreis | Knotennetz (≈30 Knoten), implizites Upwind (exakte lineare Lösung des Kreislaufs), **ein** Systemdruck aus globaler Massen-/Volumenbilanz (Bisektion/Newton), homogenes Zweiphasengemisch | 0,1 s (adaptiv kleiner bei Lecks) |
+| Druckhalter | Gleichgewichts-Zweiphasenknoten, Heizer, Sprühen, Abblase-/Sicherheitsventile | 0,1 s |
+| Schleifenströmung | Impulsbilanz je Schleife (Pumpenkennlinie, Reibung, Auftrieb ⇒ Naturumlauf), Pumpenauslauf | 0,1 s |
+| Dampferzeuger | 4× Gleichgewichtsmodell (M, U, V) ⇒ Druck, Füllstand inkl. Schwell-/Schrumpfeffekt | 0,1 s |
+| Turbine/Generator | Dampfdurchsatz ∝ Ventil·Druck, HD/ND-Verzögerungen, Rotorgleichung, Polradwinkel am Netz | 0,1 s |
+| Regelungen | PI(D)-Glieder mit Totzonen, Stellgeschwindigkeiten, Verriegelungen | 0,1 s |
+| Sicherheitssysteme | Grenzwertlogik mit Verzögerungen, 2-von-4-Auswahl (vereinfacht) | 0,1 s |
+
+Stoffwerte: IAPWS-IF97 Regionen 1, 2 und 4 exakt implementiert und gegen die offiziellen
+Verifikationswerte getestet; zur Laufzeit werden daraus Tabellen (p,h) → (v,T) vorberechnet und
+bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungslinie.
+
+## 6. Rendering
+
+* **Szenengraph nach Komponenten**: Jede Komponente ist ein `THREE.Group` mit Metadaten
+  (`id`, `kks`, `layer`, `kind: structure|component`, `simBinding`). Darauf bauen Picking,
+  Ebenen-Manager, X-Ray, Explosion und Infopanel auf.
+* **Performance**: InstancedMesh für Wiederholteile (193 BE, Brennstäbe, Gitterroste, Geländer,
+  Bäume, Masten), zusammengeführte Geometrien pro Komponente, LOD für Brennelemente (Box → Detail
+  mit 300 Stäben nur bei Nähe/Auswahl), Schatten nur ab „High“.
+* **Materialien**: `MeshStandardMaterial` mit prozeduralen Canvas-Texturen (Albedo, Normal,
+  Roughness); per `onBeforeCompile` erweitert um X-Ray-Fresnel-Glühen und Schnittflächen-Färbung
+  (`gl_FrontFacing`-Trick als günstige „Kappe“).
+* **Post-Processing** (je Qualitätsstufe): RenderPass → GTAO (High/Ultra) → UnrealBloom
+  (Tscherenkow, Lampen) → OutputPass (ACES-Tonemapping).
+* **Qualitätsstufen**: Low/Medium/High/Ultra steuern Pixelratio, Schatten, AO, Bloom, Partikelzahlen,
+  Instanz-Detail. Auto-Erkennung über `WEBGL_debug_renderer_info` + laufende FPS-Messung mit
+  automatischer Herabstufung.
+
+## 7. UI
+
+* **HUD**: Kennzahlen (Reaktorleistung, el. Leistung, Druck, Temperaturen), Zeitsteuerung,
+  Alarmzeile, Sprachumschalter, Hinweis „Vereinfachte Bildungssimulation …“.
+* **Panels**: Ansicht (X-Ray, Schnitte, Explosion), Ebenen, Overlays, Kamera, Infopanel (Funktion,
+  Live-Werte, Zustand, Wiki, Modellgrenzen).
+* **2D-Leitstand** (Vollbild): Blockschaltbild-Mimik, Reaktor-, Primär-, Sekundär-, Elektro-,
+  Sicherheitspult, Annunciator-Wand, Alarmliste, Schichtbuch, Bandschreiber.
+* **3D-Leitwarte**: begehbarer Raum, Pultbildschirme zeigen live gerenderte Canvas-Texturen;
+  Klick öffnet den 2D-Leitstand.
+
+## 8. Persistenz
+
+* `localStorage`: Einstellungen, Sprache, Qualitätsstufe, Szenario-Ranking.
+* `IndexedDB`: Spielstände (Plant-Snapshot + Metadaten).
+* Export/Import: JSON-Datei (`*.kkwsave.json`) mit Versionsfeld.
+
+## 9. Tests
+
+`tests/` (Vitest, headless):
+IF97-Verifikation, stationäre Kritikalität, Periode nach Reaktivitätssprung vs. Inhour-Gleichung,
+Xenon-Gleichgewicht und Xenon-Peak nach Abschaltung, Nachzerfallswärme vs. Way-Wigner,
+Energiebilanz im stationären Betrieb, Stabilität bei Volllast, RESA-Verhalten, Naturumlauf.
