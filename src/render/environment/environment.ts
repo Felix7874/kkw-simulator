@@ -309,12 +309,12 @@ export class Environment {
     const sunColor = new THREE.Color().setRGB(1, 0.93 - warm * 0.25, 0.85 - warm * 0.45);
     const e = this.engine;
     e.sun.color.copy(sunColor);
-    e.sun.intensity = Math.max(0, day * (3.1 - overcast * 2.3));
+    e.sun.intensity = Math.max(0, day * (2.5 - overcast * 1.8));
     e.sun.position.copy(e.sun.target.position).addScaledVector(this.sunDir.y > -0.05 ? this.sunDir : new THREE.Vector3(0.3, 0.8, 0.2), 800);
-    e.hemi.intensity = 0.12 + day * (0.75 - overcast * 0.12) + this.nightFactor * 0.08;
+    e.hemi.intensity = 0.12 + day * (0.62 - overcast * 0.1) + this.nightFactor * 0.08;
     e.hemi.color.setRGB(0.72 + day * 0.03, 0.82, 1).lerp(new THREE.Color(0x30406a), this.nightFactor);
     e.hemi.groundColor.setRGB(0.35, 0.33, 0.28).multiplyScalar(0.3 + 0.7 * day);
-    e.renderer.toneMappingExposure = 0.92 + this.nightFactor * 0.45 - overcast * 0.05;
+    e.renderer.toneMappingExposure = 0.85 + this.nightFactor * 0.45 - overcast * 0.05;
 
     (this.stars.material as THREE.PointsMaterial).opacity = this.nightFactor * (1 - overcast);
     const fog = e.scene.fog as THREE.FogExp2 | null;

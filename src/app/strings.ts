@@ -12,6 +12,7 @@ export const STRINGS = {
   'app.loading': ['Lade Anlage …', 'Loading plant …'],
   'app.loading.sim': ['Starte Simulation …', 'Starting simulation …'],
   'app.loading.geo': ['Erzeuge 3D-Modell …', 'Generating 3D model …'],
+  'app.loading.plant': ['Baue Kraftwerk auf (prozedurale Geometrie) …', 'Building power plant (procedural geometry) …'],
   'app.webgl': ['WebGL2 wird benötigt, ist aber nicht verfügbar.', 'WebGL2 is required but not available.'],
   'app.start': ['Anlage betreten', 'Enter plant'],
 
@@ -84,6 +85,7 @@ export const STRINGS = {
   'cam.orbit': ['Orbit', 'Orbit'],
   'cam.fly': ['Flug', 'Fly'],
   'cam.walk': ['Rundgang', 'Walk'],
+  'cam.controlRoom': ['Warte', 'Control room'],
   'cam.tour': ['Tour', 'Tour'],
   'cam.photo': ['Foto-Modus', 'Photo mode'],
   'cam.reset': ['Gesamtansicht', 'Overview'],

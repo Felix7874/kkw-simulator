@@ -3,7 +3,8 @@ import { Engine } from '../render/engine';
 import { detectGpu, FpsGovernor, QUALITY_ORDER, type GpuInfo } from '../render/quality';
 import { Environment, terrainHeight } from '../render/environment/environment';
 import { CameraRig, type CamMode } from '../render/cameras/cameraRig';
-import { sharedUniforms } from '../render/materials/library';
+import { sharedUniforms, MaterialLibrary } from '../render/materials/library';
+import { buildPlant, type PlantBuild } from '../render/plant';
 import { settings, type QualityLevel } from './settings';
 import { t } from './i18n';
 import { Hud } from '../ui/hud';
@@ -18,6 +19,8 @@ export class App {
   env!: Environment;
   rig!: CameraRig;
   hud!: Hud;
+  mats!: MaterialLibrary;
+  plant!: PlantBuild;
   gpu!: GpuInfo;
   private governor!: FpsGovernor;
   private toolbar!: HTMLElement;
@@ -41,6 +44,13 @@ export class App {
     this.rig = new CameraRig(this.engine, canvas);
     this.rig.collision.groundHeight = terrainHeight;
     this.rig.sensitivity = settings.get('mouseSensitivity');
+    await nextFrame();
+
+    progress(0.2, t('app.loading.plant'));
+    const eq = this.engine.quality;
+    this.mats = new MaterialLibrary(eq.textureSize, eq.anisotropy);
+    this.plant = await buildPlant(this.mats, this.rig.collision, eq, (p) => progress(0.2 + p * 0.65, t('app.loading.plant')));
+    this.engine.scene.add(this.plant.model.root);
     await nextFrame();
 
     progress(0.9, t('app.loading.sim'));
@@ -72,6 +82,7 @@ export class App {
       sharedUniforms.uTime.value = time;
       this.rig.update(dt);
       this.env.update(dt, time);
+      this.updateNightLights();
       this.governor.tick(dt, settings.get('quality') === 'auto');
       if (settings.get('showFps')) {
         const s = this.engine.stats();
@@ -80,6 +91,25 @@ export class App {
     });
     this.engine.start();
     progress(1, '');
+  }
+
+  private lastNight = -1;
+  /** Nachtbeleuchtung (Laternen, Fenster, Warte) an den Sonnenstand koppeln */
+  private updateNightLights(): void {
+    const nf = Math.round(this.env.nightFactor * 50) / 50;
+    if (nf === this.lastNight) return;
+    this.lastNight = nf;
+    for (const m of this.plant.model.nightLights) {
+      m.userData.baseEmissive ??= m.emissiveIntensity;
+      m.emissiveIntensity = (m.userData.baseEmissive as number) * (0.08 + 0.92 * nf);
+    }
+    this.mats.get('window').emissiveIntensity = 1.1 * nf;
+  }
+
+  /** In der 3D-Warte absetzen (Rundgang) */
+  enterControlRoom(): void {
+    const cr = this.plant.controlRoom;
+    this.rig.teleportWalk(cr.spawn, cr.lookAt);
   }
 
   private resolveQuality(): QualityLevel {
@@ -122,7 +152,8 @@ export class App {
       this.camButtons[mode] = b;
       return b;
     };
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'));
+    const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn);
     ui.append(this.toolbar);
     this.rig.on('mode', (m) => {
       (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));

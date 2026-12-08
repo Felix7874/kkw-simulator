@@ -144,6 +144,23 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
     this.emit('mode', mode);
   }
 
+  /** Im Rundgangmodus an eine Position (Fußpunkt) setzen und auf lookAt blicken. */
+  teleportWalk(feet: THREE.Vector3, lookAt: THREE.Vector3): void {
+    const cam = this.engine.camera;
+    this.stopTour();
+    this.flight = null;
+    cam.position.set(feet.x, feet.y + this.walkEye, feet.z);
+    cam.lookAt(lookAt);
+    if (this.mode !== 'walk') {
+      this.setMode('walk');
+    } else {
+      const dir = new THREE.Vector3();
+      cam.getWorldDirection(dir);
+      this.yaw = Math.atan2(-dir.x, -dir.z);
+      this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    }
+  }
+
   /** Weiche Kamerafahrt auf einen Punkt mit gegebenem Radius (Bounding-Sphere). */
   focusOn(center: THREE.Vector3, radius: number, opts: { dir?: THREE.Vector3; dur?: number; done?: () => void } = {}): void {
     if (this.mode !== 'orbit') this.setMode('orbit');

@@ -150,7 +150,8 @@ export type MatName =
   | 'transformerGrey'
   | 'porcelain'
   | 'leadGrey'
-  | 'ground';
+  | 'ground'
+  | 'window';
 
 interface MatSpec {
   kind: PlantMatKind;
@@ -167,14 +168,15 @@ function pbr(set: PbrSet, params: THREE.MeshStandardMaterialParameters): THREE.M
 }
 
 const SPECS: Record<MatName, MatSpec> = {
-  concrete: { kind: 'structure', build: (s) => pbr(concreteTexture(s), { roughness: 1, metalness: 0 }) },
+  concrete: { kind: 'structure', build: (s) => pbr(concreteTexture(s, [0.56, 0.55, 0.52]), { roughness: 1, metalness: 0 }) },
   concreteDark: { kind: 'structure', build: (s) => pbr(concreteTexture(s, [0.48, 0.47, 0.45], 11), { roughness: 1, metalness: 0 }) },
-  concreteLight: { kind: 'structure', build: (s) => pbr(concreteTexture(s, [0.78, 0.77, 0.73], 12), { roughness: 1, metalness: 0 }) },
+  concreteLight: { kind: 'structure', build: (s) => pbr(concreteTexture(s, [0.66, 0.65, 0.61], 12), { roughness: 1, metalness: 0 }) },
   steelContainment: { kind: 'structure', build: (s) => pbr(paintTexture(s, [0.72, 0.74, 0.7], 31, 0.2), { roughness: 1, metalness: 0.55 }) },
   steel: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.56, 0.57, 0.58], 0.42), { roughness: 1, metalness: 0.9 }) },
-  stainless: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.75, 0.76, 0.77], 0.25, 13), { roughness: 1, metalness: 1 }) },
+  stainless: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.75, 0.76, 0.77], 0.35, 13), { roughness: 1, metalness: 0.95 }) },
   rpvSteel: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.42, 0.43, 0.45], 0.5, 14), { roughness: 1, metalness: 0.85 }) },
-  insulation: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.82, 0.83, 0.84], 0.3, 15), { roughness: 1, metalness: 0.95 }) },
+  // Blechummantelung der Wärmedämmung: eher matt (Hammerschlag/oxidiert), sonst Glanzlichter + Bloom
+  insulation: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.8, 0.81, 0.82], 0.55, 15), { roughness: 1, metalness: 0.6 }) },
   paintGreen: { kind: 'component', build: (s) => pbr(paintTexture(s, [0.18, 0.42, 0.3], 32), { roughness: 1, metalness: 0.1 }) },
   paintBlue: { kind: 'component', build: (s) => pbr(paintTexture(s, [0.14, 0.3, 0.55], 33), { roughness: 1, metalness: 0.1 }) },
   paintRed: { kind: 'component', build: (s) => pbr(paintTexture(s, [0.62, 0.12, 0.1], 34), { roughness: 1, metalness: 0.1 }) },
@@ -212,6 +214,11 @@ const SPECS: Record<MatName, MatSpec> = {
     build: () =>
       new THREE.MeshStandardMaterial({ color: 0x6f8fa8, metalness: 0.9, roughness: 0.08, transparent: true, opacity: 0.55, envMapIntensity: 1.6 }),
   },
+  /** Opake Fassadenfenster; emissiveIntensity wird nachts hochgeregelt (beleuchtete Räume) */
+  window: {
+    kind: 'structure',
+    build: () => new THREE.MeshStandardMaterial({ color: 0x2c3c4a, metalness: 0.7, roughness: 0.12, emissive: 0xffd49a, emissiveIntensity: 0, envMapIntensity: 1.4 }),
+  },
   rubber: { kind: 'component', build: () => new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.9, metalness: 0 }) },
   fuel: { kind: 'component', build: () => new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.7, metalness: 0.2 }) },
   zircaloy: { kind: 'component', build: (s) => pbr(metalTexture(s, [0.66, 0.66, 0.64], 0.3, 18), { roughness: 1, metalness: 0.9 }) },
@@ -221,8 +228,8 @@ const SPECS: Record<MatName, MatSpec> = {
     build: () =>
       new THREE.MeshStandardMaterial({ color: 0x1d6fa0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }),
   },
-  lampWarm: { kind: 'fx', build: () => new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd9a0, emissiveIntensity: 2.5 }) },
-  lampCool: { kind: 'fx', build: () => new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xdfefff, emissiveIntensity: 2.5 }) },
+  lampWarm: { kind: 'fx', build: () => new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd9a0, emissiveIntensity: 4 }) },
+  lampCool: { kind: 'fx', build: () => new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xdfefff, emissiveIntensity: 3 }) },
   screen: { kind: 'fx', build: () => new THREE.MeshStandardMaterial({ color: 0x050a10, emissive: 0x2a5a80, emissiveIntensity: 0.8, roughness: 0.2 }) },
   transformerGrey: { kind: 'component', build: (s) => pbr(paintTexture(s, [0.38, 0.42, 0.42], 51), { roughness: 1, metalness: 0.3 }) },
   porcelain: { kind: 'component', build: () => new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.25, metalness: 0 }) },

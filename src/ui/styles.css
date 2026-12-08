@@ -172,6 +172,9 @@ button {
 .brand span {
   color: var(--text-dim);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kpis {
   display: flex;
@@ -313,7 +316,8 @@ button {
 }
 .toolbar button.on {
   border-color: var(--accent);
-  background: rgba(70, 200, 255, 0.16);
+  background: rgba(16, 58, 84, 0.92);
+  color: #e8f7ff;
 }
 
 /* ---------- Panels ---------- */

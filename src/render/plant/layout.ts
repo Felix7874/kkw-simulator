@@ -28,7 +28,7 @@ export const SITE = {
   switchyard: { x: -300, z: -40, w: 120, d: 90 },
   coolingTower: { x: -60, z: -270, baseRadius: 56, topRadius: 34, throatRadius: 31, throatY: 125, height: 165 },
   intake: { x: 20, z: 190 },
-  office: { x: 110, z: 130 },
+  office: { x: 82, z: 130 },
   river: { z: 255, width: 150, level: -4 },
   fence: { minX: -380, maxX: 170, minZ: -360, maxZ: 168 },
   gate: { x: 120, z: 168 },

@@ -143,7 +143,8 @@ export class Engine {
       this.aoPass = ao;
     }
     if (q.bloom) {
-      const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), this.bloomStrength, 0.5, 1.05);
+      // Schwellwert deutlich über sonnenbeschienenem Beton (≈ 1.0–1.4), damit nur emissive Quellen (Lampen, Tscherenkow) blühen
+      const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), this.bloomStrength, 0.45, 2.2);
       composer.addPass(bloom);
       this.bloomPass = bloom;
     }
@@ -194,6 +195,9 @@ export class Engine {
   }
 
   render(): void {
+    // Statistik über alle Passes eines Frames summieren (sonst zählt nur der letzte Composer-Pass)
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
     if (this.labelsVisible) this.labelRenderer.render(this.scene, this.camera);
