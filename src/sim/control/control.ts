@@ -23,11 +23,15 @@ import type { PlantState } from '../state';
 
 export const CTRL = {
   ROD_FRAC_SPEED: PLANT.ROD_SPEED / PLANT.ROD_STROKE,
+  /** Stab-Ausfahrsperre unterhalb dieser Reaktorperiode (s) – Annahme */
+  PERIOD_BLOCK: 20,
   /** Totzone mit Hysterese (K), Fehler für volle Fahrgeschwindigkeit (K), Gewicht Leistungsfehlanpassung (K je 100 %) */
   TAVG_DB_ON: 0.6,
   TAVG_DB_OFF: 0.2,
   TAVG_FULL: 2.5,
   K_MISMATCH: 25,
+  /** Gewicht der inversen Reaktorperiode im unteren Leistungsbereich (K·s) – Annahme */
+  K_PERIOD: 60,
   BORON_FEED: 7000,
   /** Druckhalter-Ventile (kg/s/MPa) und Ansprechdrücke (MPa) */
   PZR_RELIEF_K: 2.4,
@@ -83,27 +87,52 @@ export function rodControl(st: PlantState, dt: number): void {
     ct.rodDemandSpeed = 0;
     return;
   }
+  // Ausfahrsperre bei kurzer Reaktorperiode (Anfahrbereich): verhindert, dass Hand- oder Automatik-
+  // fahren die Periode weiter verkürzt (Annahme: Sperre unterhalb 20 s; RESA erst bei 10 s).
+  // Eine Fehlfahrt der Stabsteuerung (Szenario) wirkt an der Sperre vorbei.
+  const block = c.period > 0 && c.period < CTRL.PERIOD_BLOCK && c.n < 0.2 && st.scenario.flags.rodRunaway !== 1;
+  ct.rodBlock = block;
   // Handfahren hat Vorrang
   if (ct.rodBank === 'rod' && ct.rodDir !== 0) {
+    if (block && ct.rodDir < 0) {
+      ct.rodDemandSpeed = 0;
+      return;
+    }
     const i = ct.rodSel;
     if (i >= 0 && i < c.rods.length && !c.rodStuck[i] && c.rodDrop[i] < 0) c.rods[i] = clamp(c.rods[i] + ct.rodDir * vmax * dt, 0, 1);
     ct.rodDemandSpeed = ct.rodDir;
     return;
   }
   if (ct.rodBank !== 'none' && ct.rodBank !== 'rod' && ct.rodDir !== 0) {
+    if (block && ct.rodDir < 0) {
+      ct.rodDemandSpeed = 0;
+      return;
+    }
     moveBank(st, ct.rodBank, ct.rodDir * vmax, dt);
     ct.rodDemandSpeed = ct.rodDir;
     return;
   }
   if (ct.rodAuto) {
-    // Temperaturfehler + Leistungs-Fehlanpassung (Neutronenleistung vs. Turbinenlast), gefiltert
-    const e = st.rcs.tAvg - ct.tRef + CTRL.K_MISMATCH * (c.n - turbineLoad(st));
+    // Temperaturfehler + Leistungs-Fehlanpassung (Neutronenleistung vs. gesamte Dampfabnahme aus
+    // Turbine und Umleitstation), gefiltert. Bei kleiner Last nimmt die Umleitstation den Rest ab;
+    // mit der reinen Turbinenlast als Bezug pendelt die Regelung nach dem Synchronisieren.
+    const steam = clamp((st.sec.wTurbine + st.sec.wBypass) / SEC.W_NOM, 0, 1.1);
+    let e = st.rcs.tAvg - ct.tRef + CTRL.K_MISMATCH * (c.n - steam);
+    // Leistungsänderungsglied (inverse Periode, 1/s) unterhalb ≈ 30 % Leistung: dort sind Doppler- und
+    // Moderatorrückwirkung schwach und die Kühlmitteltemperatur reagiert träge, ohne Dämpfung pendelt
+    // die Regelung (Periode 60 s ≙ 1 K Temperaturfehler).
+    const wLow = clamp((0.3 - c.n) / 0.2, 0, 1);
+    if (wLow > 0 && Number.isFinite(c.period)) e += wLow * CTRL.K_PERIOD * clamp(1 / c.period, -0.05, 0.05);
     ct.tavgErrFilt = lag(ct.tavgErrFilt, e, 2, dt);
     const ef = ct.tavgErrFilt;
     const moving = ct.rodDemandSpeed !== 0;
     const db = moving ? CTRL.TAVG_DB_OFF : CTRL.TAVG_DB_ON;
     let v = 0;
     if (Math.abs(ef) > db) v = clamp(ef / CTRL.TAVG_FULL, -1, 1);
+    // Periodenbegrenzung der Automatik im unteren Leistungsbereich: Ausfahrgeschwindigkeit wird
+    // zwischen 80 s und 20 s Periode linear auf null zurückgenommen (dämpft Leistungsüberschwinger)
+    if (v < 0 && c.n < 0.2 && c.period > 0 && c.period < 80) v *= clamp((c.period - CTRL.PERIOD_BLOCK) / 60, 0, 1);
+    if (block && v < 0) v = 0;
     ct.rodDemandSpeed = v;
     if (v !== 0) moveBank(st, 'D', v * vmax, dt);
   } else ct.rodDemandSpeed = 0;

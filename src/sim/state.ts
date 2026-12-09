@@ -261,6 +261,8 @@ export interface ControlState {
   /** Steuerstab-Automatik (D-Bank: Kühlmitteltemperatur) und L-Bank (Achsiale Leistungsverteilung) */
   rodAuto: boolean;
   lAuto: boolean;
+  /** Stab-Ausfahrsperre aktiv (kurze Periode) */
+  rodBlock: boolean;
   /** Handfahrbefehl: Bank (oder Einzelstab 'rod' mit rodSel) und Richtung (+1 = einfahren, −1 = ausfahren) */
   rodBank: BankId | 'none' | 'rod';
   rodSel: number;
@@ -660,6 +662,7 @@ export function createEmptyState(): PlantState {
   const ctrl: ControlState = {
     rodAuto: true,
     lAuto: false,
+    rodBlock: false,
     rodBank: 'none',
     rodSel: 0,
     rodDir: 0,

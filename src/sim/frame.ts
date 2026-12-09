@@ -152,6 +152,7 @@ export interface SimFrame {
   };
   ctrl: {
     rodAuto: boolean;
+    rodBlock: boolean;
     lAuto: boolean;
     rodBank: string;
     rodSel: number;
@@ -389,6 +390,7 @@ export function buildFrame(st: PlantState): SimFrame {
     },
     ctrl: {
       rodAuto: ct.rodAuto,
+      rodBlock: ct.rodBlock,
       lAuto: ct.lAuto,
       rodBank: ct.rodBank,
       rodSel: ct.rodSel,

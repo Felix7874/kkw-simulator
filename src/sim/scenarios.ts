@@ -34,7 +34,7 @@ export interface Malf {
   value?: number;
 }
 
-export type BaseState = 'hfp' | 'hfpMoc' | 'part50' | 'hzp';
+export type BaseState = 'hfp' | 'hfpMoc' | 'part50' | 'hzp' | 'hsb';
 
 export interface ScenarioDef {
   id: string;

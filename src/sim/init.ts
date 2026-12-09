@@ -1,4 +1,4 @@
-import { DECAY_HEAT_FRACTION, PLANT, REACTIVITY } from './core/constants';
+import { DECAY_HEAT_FRACTION, KINETICS, PLANT, REACTIVITY } from './core/constants';
 import { BANK_RODS } from './core/coreLayout';
 import { clamp } from './core/math';
 import { buildTables, hLiquid, pSatMPa, satP, state, liquidCp, muLiquid, type SatProps } from './water/props';
@@ -470,4 +470,25 @@ export const SCENARIO_STATES = {
   hfpMoc: () => buildSteadyState({ power: 1, burnup: 6000 }),
   part50: () => buildSteadyState({ power: 0.5 }),
   hzp: () => buildSteadyState({ power: 1e-6, xenon: 'none', dBank: 0.45 }),
+  hsb: () => buildHotStandby(),
 };
+
+/**
+ * Heiß unterkritisch (Ausgangszustand für das geführte Anfahren, M7): Primärkreis auf Nulllast-
+ * Temperatur und Betriebsdruck, alle Steuerelemente eingefahren, Borkonzentration so, dass der Reaktor
+ * mit voll ausgefahrenen Abschalt-/L-Bänken und D-Bank bei ≈ 45 % kritisch wird (xenonfrei).
+ * Die Neutronendichte startet auf Quellniveau (Gleichgewicht der Quelle mit der Unterkritikalität).
+ */
+export function buildHotStandby(): PlantState {
+  const st = buildSteadyState({ power: 1e-6, xenon: 'none', dBank: 0.45 });
+  const c = st.core;
+  c.rods.fill(1);
+  staticReactivity(st);
+  c.rho = CORE_CAL.RHO0 + c.rhoRods + c.rhoBoron + c.rhoMod + c.rhoXe + c.rhoSm + c.rhoBurnup + c.rhoDoppler;
+  // Quellgleichgewicht: n = S·Λ/(−ρ) (ρ absolut), Vorläufer im Gleichgewicht dazu
+  const n = Math.min(1e-6, (KINETICS.SOURCE * KINETICS.LAMBDA_PROMPT) / Math.max(1e-4, -c.rho * 1e-5));
+  pkEquilibrium(c, n);
+  st.ctrl.rodAuto = false;
+  st.ctrl.lAuto = false;
+  return st;
+}

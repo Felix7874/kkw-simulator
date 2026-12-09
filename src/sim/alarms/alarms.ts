@@ -69,7 +69,8 @@ export function alarmsStep(st: PlantState, events: SimEvent[]): void {
   set('periodShort', c.period > 0 && c.period < 20 && c.n > 1e-9);
   set('dnbrLow', c.n > 0.05 && c.mdnbr < 1.6);
   set('fuelTempHigh', c.tFuelMax > 1800);
-  set('aoDev', powerOp && Math.abs(c.ao) > 10);
+  // AO-Band leistungsabhängig: ±10 % bei Volllast, darunter ±10 %/P; unter 50 % keine Grenze (Annahme)
+  set('aoDev', c.n > 0.5 && Math.abs(c.ao) > 10 / c.n);
   set('tiltHigh', powerOp && quadrantTilt(c.radPower) > 0.02);
   set('rodInsertionLimit', powerOp && c.rods[BANK_RODS.D[0]] > 0.6);
   set('rodDeviation', !p.reactorTrip && maxRodDeviation(c.rods) > 0.05);
