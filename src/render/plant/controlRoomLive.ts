@@ -297,7 +297,7 @@ export class ControlRoomLive {
     g.save();
     spec.mimic(g, f);
     g.restore();
-    spec.gauges.forEach((gs, k) => drawGauge(g, 64 + k * 128, 244, 36, gs, gs.get(f)));
+    spec.gauges.forEach((gs, k) => drawGauge(g, 64 + k * 128, 249, 36, gs, gs.get(f)));
     spec.recs.forEach((r, k) => drawRecorder(g, 8 + k * 252, 300, 244, 78, r, data.trend));
     surf.tex.needsUpdate = true;
   }
@@ -453,11 +453,15 @@ function drawGauge(g: G, cx: number, cy: number, r: number, s: Gauge, v: number)
   g.font = `500 7px ${SANS}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  // Skalenwerte: Mitte innen, Anfang/Ende außerhalb des Zifferblatts (unten ist das Digitalfenster)
   for (const k of [0, 5, 10]) {
     const a = Math.PI * 0.75 + (k / 10) * Math.PI * 1.5;
     const val = s.min + ((s.max - s.min) * k) / 10;
-    g.fillText(fmt(val, Math.abs(s.max - s.min) < 10 ? 1 : 0), cx + Math.cos(a) * (r - 16), cy + Math.sin(a) * (r - 16));
+    const rr = k === 5 ? r - 16 : r + 11;
+    g.textAlign = k === 0 ? 'right' : k === 10 ? 'left' : 'center';
+    g.fillText(fmt(val, Math.abs(s.max - s.min) < 10 ? 1 : 0), cx + Math.cos(a) * rr + (k === 0 ? 4 : k === 10 ? -4 : 0), cy + Math.sin(a) * rr);
   }
+  g.textAlign = 'center';
   const ok = Number.isFinite(v);
   const fr = ok ? Math.max(-0.03, Math.min(1.03, (v - s.min) / (s.max - s.min))) : 0;
   const a = Math.PI * 0.75 + fr * Math.PI * 1.5;
@@ -580,8 +584,8 @@ function wrapText(g: G, text: string, cx: number, cy: number, maxW: number): voi
 
 // ───────────────────────── Fließbild-Ausschnitte (Bereich y 30…190) ─────────────────────────
 function mimicSafety(g: G, f: SimFrame): void {
-  indicator(g, 16, 36, 96, 22, f.reactor.trip, '#ff4a3a', t('cr.ind.trip'));
-  indicator(g, 120, 36, 96, 22, f.turbine.trip, '#ff4a3a', t('cr.ind.ttrip'));
+  indicator(g, 16, 36, 96, 22, f.reactor.trip, '#ff4a3a', t('cr.ind.tripShort'));
+  indicator(g, 120, 36, 96, 22, f.turbine.trip, '#ff4a3a', t('cr.ind.ttripShort'));
   indicator(g, 224, 36, 96, 22, f.prot.efwStart, '#ffb020', t('cr.ind.efw'));
   indicator(g, 328, 36, 96, 22, f.prot.si, '#ffb020', t('cr.ind.si'));
   indicator(g, 432, 36, 64, 22, f.prot.lowPowerBypass, '#fff6dc', t('cr.ind.bypass'));
@@ -617,9 +621,9 @@ function mimicBanks(g: G, f: SimFrame): void {
   label(g, 20, 40, t('cr.rodPos'), 10, 'left');
   BANK_IDS.forEach((b, k) => {
     const x = 34 + k * 50;
-    bar(g, x, 56, 22, 104, f.reactor.banks[b] / 100, b === 'D' || b === 'L' ? '#4b6fa8' : '#6d6a60');
+    bar(g, x, 56, 22, 104, f.reactor.banks[b], b === 'D' || b === 'L' ? '#4b6fa8' : '#6d6a60');
     label(g, x + 11, 172, b, 10);
-    label(g, x + 11, 184, `${fmt(f.reactor.banks[b], 0)} %`, 8.5);
+    label(g, x + 11, 184, `${fmt(100 * f.reactor.banks[b], 0)} %`, 8.5);
   });
   label(g, 330, 40, t('cr.rodCtrl'), 10, 'left');
   indicator(g, 330, 54, 80, 20, f.ctrl.rodAuto, '#fff6dc', 'AUTO');
@@ -630,7 +634,8 @@ function mimicBanks(g: G, f: SimFrame): void {
   label(g, 330, 142, t('cr.period'), 9, 'left');
   digital(g, 414, 132, 80, 18, Math.abs(f.reactor.periodS) > 9999 ? '∞' : fmt(f.reactor.periodS, 0), 11);
   label(g, 330, 168, t('cr.sr'), 9, 'left');
-  digital(g, 414, 158, 80, 18, f.reactor.srCps >= 1e5 ? f.reactor.srCps.toExponential(1) : fmt(f.reactor.srCps, 0), 11);
+  // Quellbereichskanäle werden oberhalb ≈ 1e5 1/s abgeschaltet (Hochspannung aus, Übergabe an den Zwischenbereich)
+  digital(g, 414, 158, 80, 18, f.reactor.srCps > 1e5 ? t('cr.srOff') : fmt(f.reactor.srCps, 0), 11);
 }
 
 function mimicCore(g: G, f: SimFrame): void {
@@ -671,58 +676,66 @@ function mimicCore(g: G, f: SimFrame): void {
 }
 
 function mimicPzr(g: G, f: SimFrame): void {
-  // Druckhalter
+  // Druckhalter (Behälter x 60…110, y 60…180) mit Füllstand und Heizstäben
   const x = 60;
   g.fillStyle = '#efede4';
   g.strokeStyle = '#2b2b29';
   g.lineWidth = 2;
   g.beginPath();
-  g.roundRect(x, 50, 50, 130, 22);
+  g.roundRect(x, 60, 50, 122, 22);
   g.fill();
   g.stroke();
   const lv = Math.max(0, Math.min(1, f.rcs.pzrLevel / 100));
   g.save();
   g.beginPath();
-  g.roundRect(x + 3, 53, 44, 124, 19);
+  g.roundRect(x + 3, 63, 44, 116, 19);
   g.clip();
   g.fillStyle = '#5b8fd0';
-  g.fillRect(x + 3, 53 + 124 * (1 - lv), 44, 124 * lv);
+  g.fillRect(x + 3, 63 + 116 * (1 - lv), 44, 116 * lv);
   g.restore();
-  label(g, x + 25, 42, t('mm.pzr'), 9);
-  // Heizer, Sprühen, Abblasen
-  indicator(g, 140, 50, 110, 20, f.rcs.heaterKW > 50, '#fff6dc', t('cr.heaterOn'));
-  indicator(g, 140, 76, 110, 20, f.rcs.heaterBackup, '#ffb020', t('cr.backupHeater'));
-  pipe(g, [[110, 60], [130, 60]], LINE_PRIMARY, 3);
-  pipe(g, [[x + 25, 50], [x + 25, 36], [300, 36], [300, 110]], LINE_STEAM, 4);
-  valveSym(g, 300, 70, f.rcs.porv > 0.05 || f.rcs.pzrRelief, true);
-  label(g, 316, 70, t('mm.porv'), 8.5, 'left');
-  valveSym(g, 220, 36, f.rcs.pzrSafety > 0.01);
-  label(g, 220, 24 + 30, t('cr.safetyValve'), 8, 'center');
-  // Abblasebehälter
+  g.strokeStyle = f.rcs.heaterKW > 50 ? '#e8392c' : '#6f6c62';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  for (let k = 0; k <= 8; k++) g.lineTo(x + 9 + k * 4, 170 + (k % 2 ? -5 : 0));
+  g.stroke();
+  label(g, x - 6, 120, t('mm.pzr'), 9, 'right');
+  label(g, x - 6, 134, `${fmt(f.rcs.pzrLevel, 0)} %`, 9, 'right');
+  // Dampfraum → Sicherheitsventil / Abblaseventil → Abblasebehälter
+  pipe(g, [[x + 25, 60], [x + 25, 46], [300, 46], [300, 116]], LINE_STEAM, 4);
+  valveSym(g, 196, 46, f.rcs.pzrSafety > 0.01);
+  label(g, 208, 33, t('cr.safetyValveShort'), 8, 'left');
+  valveSym(g, 300, 82, f.rcs.porv > 0.05 || f.rcs.pzrRelief, true);
+  label(g, 318, 82, t('mm.porv'), 8.5, 'left');
   g.fillStyle = '#efede4';
   g.strokeStyle = '#2b2b29';
+  g.lineWidth = 1.5;
   g.beginPath();
-  g.roundRect(270, 116, 70, 30, 12);
+  g.roundRect(266, 116, 70, 30, 12);
   g.fill();
   g.stroke();
-  label(g, 305, 131, t('mm.prt'), 8.5);
-  label(g, 360, 122, `${fmt(f.rcs.prtP, 2)} bar`, 9, 'left');
-  label(g, 360, 138, `${fmt(f.rcs.prtT, 0)} °C`, 9, 'left');
-  // Sprühleitung
-  pipe(g, [[x + 40, 50], [x + 40, 30], [140, 30]], LINE_WATER, 3);
-  label(g, 148, 110, t('cr.spray'), 9, 'left');
-  digital(g, 196, 102, 54, 16, `${fmt(100 * f.rcs.spray, 0)}`, 10);
-  label(g, 148, 134, t('cr.surge'), 9, 'left');
-  digital(g, 196, 126, 54, 16, fmt(f.rcs.surge, 1), 10);
-  label(g, 148, 158, t('trend.subcool'), 9, 'left');
-  digital(g, 196, 150, 54, 16, fmt(f.rcs.subcool, 1), 10);
+  label(g, 301, 131, t('mm.prt'), 8.5);
+  label(g, 346, 124, `${fmt(f.rcs.prtP, 2)} bar`, 9, 'left');
+  label(g, 346, 140, `${fmt(f.rcs.prtT, 0)} °C`, 9, 'left');
+  // Sprühleitung (vom kalten Strang) mit Sprühventil
+  pipe(g, [[128, 178], [128, 70], [x + 42, 70]], LINE_WATER, 3);
+  valveSym(g, 128, 128, f.rcs.spray > 0.02, true);
+  // Heizung, Kennwerte
+  indicator(g, 148, 58, 104, 20, f.rcs.heaterKW > 50, '#fff6dc', t('cr.heaterOn'));
+  indicator(g, 148, 82, 104, 20, f.rcs.heaterBackup, '#ffb020', t('cr.backupHeater'));
+  const row = (y: number, key: string, v: string): void => {
+    label(g, 150, y, t(key), 9, 'left');
+    digital(g, 210, y - 8, 42, 16, v, 10);
+  };
+  row(118, 'cr.sprayPct', fmt(100 * f.rcs.spray, 0));
+  row(140, 'cr.surge', fmt(f.rcs.surge, 1));
+  row(162, 'cr.subcoolK', fmt(f.rcs.subcool, 1));
   // Volumenregelung
-  label(g, 410, 50, t('cr.cvcs'), 10);
-  label(g, 372, 74, t('cr.charging'), 9, 'left');
-  digital(g, 440, 66, 56, 16, fmt(f.rcs.charging, 1), 10);
-  label(g, 372, 96, t('cr.letdown'), 9, 'left');
-  digital(g, 440, 88, 56, 16, fmt(f.rcs.letdown, 1), 10);
-  label(g, 400, 172, `${t('cr.pzrT')}: ${fmt(f.rcs.pzrT, 1)} °C`, 9, 'left');
+  label(g, 446, 58, t('cr.cvcs'), 10);
+  label(g, 398, 80, t('cr.charging'), 9, 'left');
+  digital(g, 454, 72, 42, 16, fmt(f.rcs.charging, 1), 10);
+  label(g, 398, 102, t('cr.letdown'), 9, 'left');
+  digital(g, 454, 94, 42, 16, fmt(f.rcs.letdown, 1), 10);
+  label(g, 398, 172, `${t('cr.pzrT')}: ${fmt(f.rcs.pzrT, 1)} °C`, 9, 'left');
 }
 
 function mimicLoops(g: G, f: SimFrame): void {
@@ -759,14 +772,14 @@ function mimicLoops(g: G, f: SimFrame): void {
 function mimicSg(g: G, f: SimFrame): void {
   pipe(g, [[20, 40], [492, 40]], LINE_STEAM, 5);
   label(g, 430, 32, `${fmt(f.secondary.headerPressureBar, 1)} bar`, 9, 'left');
-  pipe(g, [[20, 176], [492, 176]], LINE_WATER, 4);
-  label(g, 430, 186, `${fmt(f.secondary.fwHeaderBar, 1)} bar`, 9, 'left');
+  pipe(g, [[20, 172], [492, 172]], LINE_WATER, 4);
+  label(g, 430, 182, `${fmt(f.secondary.fwHeaderBar, 1)} bar`, 9, 'left');
   for (let k = 0; k < 4; k++) {
     const x = 40 + k * 104;
     const sg = f.sg[k];
     pipe(g, [[x + 14, 40], [x + 14, 60]], LINE_STEAM, 4);
     valveSym(g, x + 14, 52, sg.msiv, true);
-    pipe(g, [[x + 46, 176], [x + 46, 120]], LINE_WATER, 3);
+    pipe(g, [[x + 46, 172], [x + 46, 120]], LINE_WATER, 3);
     valveSym(g, x + 46, 150, sg.fwValve > 0.02, true);
     label(g, x + 70, 150, `${fmt(100 * sg.fwValve, 0)}%`, 8, 'left');
     bar(g, x + 4, 68, 22, 96, sg.levelNR / 100, '#5b8fd0');
@@ -783,8 +796,8 @@ function mimicSg(g: G, f: SimFrame): void {
     label(g, x + 68, 118, t('cr.reliefShort'), 7.5, 'right');
   }
   const fwp = f.secondary.fwPumps;
-  label(g, 20, 192, t('mm.fwPumps'), 8.5, 'left');
-  fwp.forEach((on, k) => lamp(g, 100 + k * 16, 192, on, 3.5));
+  label(g, 20, 183, t('mm.fwPumps'), 8.5, 'left');
+  fwp.forEach((on, k) => lamp(g, 100 + k * 16, 183, on, 3.5));
 }
 
 function mimicTurbine(g: G, f: SimFrame): void {
@@ -840,7 +853,7 @@ function mimicTurbine(g: G, f: SimFrame): void {
   g.stroke();
   label(g, 255, 140, t('mm.condenser'), 10);
   label(g, 255, 158, `${fmt(f.secondary.condenserMbar, 0)} mbar`, 9);
-  indicator(g, 400, 112, 96, 20, f.turbine.trip, '#ff4a3a', t('cr.ind.ttrip'));
+  indicator(g, 400, 112, 96, 20, f.turbine.trip, '#ff4a3a', t('cr.ind.ttripShort'));
   indicator(g, 400, 136, 96, 20, f.elec.island, '#ffb020', t('alarm.island'));
   label(g, 448, 172, `${t('cr.mode')}: ${t(`cr.tm.${f.turbine.mode}`)}`, 8.5);
 }
@@ -868,7 +881,7 @@ function mimicGrid(g: G, f: SimFrame): void {
   g.fill();
   g.stroke();
   label(g, 110, 158, 'G', 12);
-  label(g, 134, 128, t('cr.breakerShort'), 8, 'left');
+  label(g, 138, 108, t('cr.breakerShort'), 8, 'left');
   // Eigenbedarf
   const nb = f.elec.normalBus;
   pipe(g, [[110, 126], [230, 126], [230, 156]], nb ? LINE_ELEC : '#9a978c', 3);
@@ -1039,7 +1052,7 @@ function drawScreenContent(g: G, kind: ScreenKind, data: BoardData): void {
         g.fillStyle = '#26323c';
         g.fillRect(x, 40, 12, 110);
         g.fillStyle = b === 'D' || b === 'L' ? '#4fc3ff' : '#7f8b96';
-        const fr = f.reactor.banks[b] / 100;
+        const fr = f.reactor.banks[b];
         g.fillRect(x, 40, 12, 110 * fr);
         g.fillStyle = SCR_TXT;
         g.font = `600 9px ${SANS}`;
@@ -1061,7 +1074,7 @@ function drawScreenContent(g: G, kind: ScreenKind, data: BoardData): void {
         [t('trend.rho'), fmt(f.reactor.rho, 0), 'pcm', Math.abs(f.reactor.rho) > 50],
         [t('cr.period'), Math.abs(f.reactor.periodS) > 9999 ? '∞' : fmt(f.reactor.periodS, 0), 's', Math.abs(f.reactor.periodS) < 60],
         [t('trend.boron'), fmt(f.reactor.boronPpm, 0), 'ppm'],
-        [t('trend.dBank'), fmt(f.reactor.banks.D, 1), '%'],
+        [t('trend.dBank'), fmt(100 * f.reactor.banks.D, 1), '%'],
         [t('trend.ao'), fmt(f.reactor.ao, 1), '%', Math.abs(f.reactor.ao) > 10],
         [t('trend.mdnbr'), fmt(Math.min(f.reactor.mdnbr, 9.99), 2), '', f.reactor.mdnbr < 1.6],
       ]);

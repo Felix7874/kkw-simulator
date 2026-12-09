@@ -27,6 +27,15 @@ export class Environment {
   weather: Weather = 'clear';
   /** 0 = Tag, 1 = tiefe Nacht – für Lampen/Fenster */
   nightFactor = 0;
+  /**
+   * Kamera in einem geschlossenen Innenraum (3D-Warte)? Dann werden Sonne, Himmelslicht und Umgebungs-
+   * spiegelung (IBL) ausgeblendet und durch neutrales Raumlicht ersetzt – sonst wirkt das Außenlicht
+   * ungehindert durch die Wände (es gibt keine globale Verdeckung des Ambientlichts).
+   */
+  interior = false;
+  private interiorF = 0;
+  /** Außenwerte der Beleuchtung (aus Sonnenstand/Wetter), auf die der Innenraumfaktor angewendet wird */
+  private out = { sun: 2.5, hemi: 0.7, exposure: 0.85, envI: 1, bloom: 0.28, hemiSky: new THREE.Color(), hemiGround: new THREE.Color() };
   readonly sunDir = new THREE.Vector3();
 
   constructor(private engine: Engine) {
@@ -309,12 +318,14 @@ export class Environment {
     const sunColor = new THREE.Color().setRGB(1, 0.93 - warm * 0.25, 0.85 - warm * 0.45);
     const e = this.engine;
     e.sun.color.copy(sunColor);
-    e.sun.intensity = Math.max(0, day * (2.5 - overcast * 1.8));
+    const o = this.out;
+    o.sun = Math.max(0, day * (2.5 - overcast * 1.8));
     e.sun.position.copy(e.sun.target.position).addScaledVector(this.sunDir.y > -0.05 ? this.sunDir : new THREE.Vector3(0.3, 0.8, 0.2), 800);
-    e.hemi.intensity = 0.12 + day * (0.62 - overcast * 0.1) + this.nightFactor * 0.08;
-    e.hemi.color.setRGB(0.72 + day * 0.03, 0.82, 1).lerp(new THREE.Color(0x30406a), this.nightFactor);
-    e.hemi.groundColor.setRGB(0.35, 0.33, 0.28).multiplyScalar(0.3 + 0.7 * day);
-    e.renderer.toneMappingExposure = 0.85 + this.nightFactor * 0.45 - overcast * 0.05;
+    o.hemi = 0.12 + day * (0.62 - overcast * 0.1) + this.nightFactor * 0.08;
+    o.hemiSky.setRGB(0.72 + day * 0.03, 0.82, 1).lerp(new THREE.Color(0x30406a), this.nightFactor);
+    o.hemiGround.setRGB(0.35, 0.33, 0.28).multiplyScalar(0.3 + 0.7 * day);
+    o.exposure = 0.85 + this.nightFactor * 0.45 - overcast * 0.05;
+    o.envI = 0.35 + 0.65 * (1 - this.nightFactor);
 
     (this.stars.material as THREE.PointsMaterial).opacity = this.nightFactor * (1 - overcast);
     const fog = e.scene.fog as THREE.FogExp2 | null;
@@ -326,8 +337,9 @@ export class Environment {
     }
     this.clouds.visible = false; // eingebaute Himmelswolken genügen
     this.rain.visible = w === 'rain';
-    this.engine.bloomStrength = 0.28 + this.nightFactor * 0.45;
+    o.bloom = 0.28 + this.nightFactor * 0.45;
     this.maybeUpdateEnvMap();
+    this.applyLighting();
   }
 
   private maybeUpdateEnvMap(): void {
@@ -343,10 +355,32 @@ export class Environment {
     this.envRT?.dispose();
     this.envRT = rt;
     this.engine.scene.environment = rt.texture;
-    this.engine.scene.environmentIntensity = 0.35 + 0.65 * (1 - this.nightFactor);
+    this.applyLighting();
+  }
+
+  /** Außenbeleuchtung mit dem Innenraumfaktor überblenden (Raumlicht: neutral-warm, ≈ 500 lx Wartenbeleuchtung) */
+  private applyLighting(): void {
+    const e = this.engine;
+    const o = this.out;
+    const f = this.interiorF;
+    const L = THREE.MathUtils.lerp;
+    e.sun.intensity = o.sun * (1 - f);
+    e.hemi.intensity = L(o.hemi, 0.62, f);
+    e.hemi.color.copy(o.hemiSky).lerp(INDOOR_SKY, f);
+    e.hemi.groundColor.copy(o.hemiGround).lerp(INDOOR_GROUND, f);
+    e.renderer.toneMappingExposure = L(o.exposure, 0.9, f);
+    e.scene.environmentIntensity = L(o.envI, 0.1, f);
+    e.bloomStrength = L(o.bloom, 0.1, f);
   }
 
   update(dt: number, time: number): void {
+    // Innenraum-Überblendung (≈ 0,3 s, wie die Augenadaption beim Betreten nur angedeutet)
+    const tgt = this.interior ? 1 : 0;
+    if (this.interiorF !== tgt) {
+      const step = Math.min(1, dt * 4);
+      this.interiorF = Math.abs(tgt - this.interiorF) < 0.01 ? tgt : this.interiorF + (tgt - this.interiorF) * step;
+      this.applyLighting();
+    }
     // Wasser fließt in +x
     this.waterNormal.offset.x = (time * 0.012) % 1;
     this.waterNormal.offset.y = Math.sin(time * 0.05) * 0.02;
@@ -371,6 +405,9 @@ export class Environment {
     return this.water;
   }
 }
+
+const INDOOR_SKY = new THREE.Color(0xfff4e6);
+const INDOOR_GROUND = new THREE.Color(0x77736a);
 
 /** Geländehöhe: flaches Anlagenplateau, Flussniederung, sanfte Hügel in der Ferne. */
 export function terrainHeight(x: number, z: number): number {

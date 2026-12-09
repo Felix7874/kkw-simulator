@@ -43,13 +43,15 @@ src/
 │   │                       HKMP & Schleifenimpuls, Dampferzeuger (4× Gleichgewichtsmodell)
 │   ├── secondary/          Frischdampf-Sammler, Turbine, Generator/Netz-Synchronisation,
 │   │                       Kondensator/Kühlturm, Speisewasser, Umleitstation
-│   ├── electrical/         Netz, Trafos, Eigenbedarf, Notstromschienen, Diesel, Batterien
+│   ├── electrical/         Netz/Reservenetz, Eigenbedarf (Normalnetz), Inselbetrieb, 4 Notstromschienen,
+│   │                       4 Diesel (Autostart ≈ 10 s), Batterien (2 h) – electrical.ts
 │   ├── control/            PID-Bausteine, Stab-, Druck-, Füllstands-, Speisewasser-,
 │   │                       Turbinen-, Borregelung, Leistungsbegrenzung
 │   ├── safety/             Reaktorschutz (RESA-Kriterien, STEW), Verriegelungen,
 │   │                       Notkühlung (Druckspeicher, HD/ND-Einspeisung, Flutbehälter),
 │   │                       Sicherheitsbehälter (Druck, H₂, Rekombinatoren, Venting)
-│   ├── alarms/             Annunciator-Definitionen, Prioritäten, Blinklogik-Zustände
+│   ├── alarms/             Meldekatalog (58 Meldungen, Prio 1–3, 6 Tafelgruppen) + Grenzwertlogik
+│   │                       (alarmDefs.ts, alarms.ts); die Quittierfolge liegt in der UI
 │   ├── scenarios/          Störfall-Szenarien, Fehlerinjektion, Auswertung/Score
 │   ├── plant.ts            Klasse `Plant`: Zustand + `step(dt)` + `apply(cmd)`
 │   ├── state.ts            Zustandsbaum `PlantState` (nur Daten/TypedArrays ⇒ structuredClone-fähig)
@@ -63,14 +65,19 @@ src/
 │   ├── engine.ts           WebGLRenderer, EffectComposer, Render-Loop, Qualitätsstufen
 │   ├── quality.ts          Auto-Erkennung (GPU-String + FPS-Messung) Low/Medium/High/Ultra
 │   ├── materials/          Prozedurale PBR-Texturen (Beton, Stahl, Gitterrost, Normal/Roughness)
-│   ├── plant/              Prozedurale Bauteil-Generatoren (Gebäude, RDB, Kern, Schleifen, …)
+│   ├── plant/              Prozedurale Bauteil-Generatoren (Gebäude, RDB, Kern, Schleifen, …);
+│   │                       controlRoom3d.ts (begehbare Warte) + controlRoomLive.ts (Live-Tafeln/-Bildschirme)
 │   ├── environment/        Himmel, Sonne, Tageszeit, Wetter, Gelände, Fluss
 │   ├── fx/                 Dampf (Kühlturm), Strömungspartikel, Wasser, Tscherenkow
 │   ├── viz/                X-Ray, Schnittebenen, Explosion, Ebenen, Heatmaps
 │   ├── cameras/            Orbit, Flug, First-Person mit Kollision, Fokusfahrten, Touren, Foto
 │   └── picking.ts          Raycasting, Hover-Labels, Komponentenauswahl
-├── ui/                     HUD, Toolbar, Panels, 2D-Leitstand, Widgets, Szenario-/Guided-UI
-└── audio/                  Prozedurales Sound-Design
+├── ui/                     HUD, Toolbar, Panels, Szenario-/Guided-UI
+│   └── leitstand/          2D-Leitstand: leitstand.ts (Rahmen, Seitenleiste, Tastatur), annunciator.ts
+│                           (ISA-18.1-Quittierfolge), mimic.ts (SVG-Fließbild), faceplate.ts (Bedienfenster),
+│                           widgets.ts (Schalter mit Schutzklappe, Tipptasten, Sollwertsteller, Rundinstrumente),
+│                           trendChart.ts (Linienschreiber), coreMap.ts, pages/ (8 Bilder)
+└── audio/                  Prozedurales Sound-Design (horn.ts: Meldehupe per WebAudio)
 tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 ```
 
@@ -115,9 +122,9 @@ tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 | Sicherheitssysteme | Grenzwertlogik mit Verzögerungen, 2-von-4-Auswahl (vereinfacht) | 0,1 s |
 
 Simulationsschritt: 0,1 s (Zeitraffer ≤ ×10), 0,25 s (≤ ×100), 0,5 s (darüber). Reihenfolge je Schritt
-(`Plant.step`): Befehle → Regelungen/Pumpen → Primärkreis-Impuls → Kern (Neutronik + Brennstab) →
+(`Plant.step`): Befehle → Elektrik (Netz, Eigenbedarf, Diesel) → Regelungen/Pumpen → Primärkreis-Impuls → Kern (Neutronik + Brennstab) →
 Primärkreis-Energie → Druck → Abblasetank → Sekundärseite (Abblaseventile, Sammler, Speisewasser,
-Dampferzeuger, Turbine, Kondensator) → Reaktorschutz/Alarme. Gemessen: ≈ 0,12 ms pro 0,1-s-Schritt (Node 22, ein Kern) ⇒ ×1000 läuft
+Dampferzeuger, Turbine, Kondensator) → Reaktorschutz → Meldungen. Gemessen: ≈ 0,12 ms pro 0,1-s-Schritt (Node 22, ein Kern) ⇒ ×1000 läuft
 mit großem Puffer.
 
 Stoffwerte: IAPWS-IF97 Regionen 1, 2 und 4 exakt implementiert und gegen die offiziellen
@@ -147,10 +154,21 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
   Alarmzeile, Sprachumschalter, Hinweis „Vereinfachte Bildungssimulation …“.
 * **Panels**: Ansicht (X-Ray, Schnitte, Explosion), Ebenen, Overlays, Kamera, Infopanel (Funktion,
   Live-Werte, Zustand, Wiki, Modellgrenzen).
-* **2D-Leitstand** (Vollbild): Blockschaltbild-Mimik, Reaktor-, Primär-, Sekundär-, Elektro-,
-  Sicherheitspult, Annunciator-Wand, Alarmliste, Schichtbuch, Bandschreiber.
-* **3D-Leitwarte**: begehbarer Raum, Pultbildschirme zeigen live gerenderte Canvas-Texturen;
-  Klick öffnet den 2D-Leitstand.
+* **2D-Leitstand** (Vollbild-Überlagerung, Taste `L`, Bilder `F1`–`F8`): Meldetableau oben (6 Gruppen,
+  Quittierfolge ISA-18.1 „R“: neu = schnelles Blinken + Hupe, quittiert = Dauerlicht, gegangen =
+  langsames Blinken bis Rückstellen), darunter das gewählte Bild und eine feste Seitenleiste
+  (Hauptkennwerte, RESA/TUSA von Hand, Quittieren/Hupe ab/Rückstellen). Bilder: Übersicht
+  (SVG-Fließbild, Symbole öffnen Bedienfenster), Reaktor, Primärkreis, DE/Speisewasser, Turbine,
+  Elektro (Einpolschaltbild), Schreiber (1 h mit 1 s, 24 h verdichtet), Meldungen + Schichtbuch (Export).
+  Gestaltung nach High-Performance-HMI: ruhige Grautöne, Farbe nur für Abweichungen; folgenschwere
+  Befehle hinter Schutzklappe (4 s scharf), Stabfahren als Tipptaste (fährt nur, solange gedrückt).
+  Solange der Leitstand offen ist, rendert die 3D-Szene nur mit 4 Hz und die Kamera ignoriert Tasten.
+* **3D-Leitwarte**: 9 Tafelsegmente mit Live-Meldetableau, Fließbild-Ausschnitten (Stellungsmelder rot =
+  EIN/AUF, grün = AUS/ZU), Rundinstrumenten und Linienschreibern sowie 13 Live-Bildschirme. Gezeichnet
+  wird nur, solange die Kamera in der Warte ist (Tafeln/Bildschirme gestaffelt ≈ 1 Hz, Tableau nur bei
+  Zustandswechsel/Blinkphase). Anvisieren (Fadenkreuz) bzw. Mauszeiger + `E`/Klick öffnet das passende
+  Leitstand-Bild. Im Innenraum blendet die Umgebung Sonne, Himmelslicht und Umgebungsspiegelung aus
+  (sonst fehlt die Verdeckung des Ambientlichts) und ersetzt sie durch neutrales Raumlicht.
 
 ## 8. Persistenz
 
@@ -163,4 +181,6 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
 `tests/` (Vitest, headless):
 IF97-Verifikation, stationäre Kritikalität, Periode nach Reaktivitätssprung vs. Inhour-Gleichung,
 Xenon-Gleichgewicht und Xenon-Peak nach Abschaltung, Nachzerfallswärme vs. Way-Wigner,
-Energiebilanz im stationären Betrieb, Stabilität bei Volllast, RESA-Verhalten, Naturumlauf.
+Energiebilanz im stationären Betrieb, Stabilität bei Volllast, RESA-Verhalten, Naturumlauf,
+Notstromfall (Diesel übernehmen), Lastabwurf auf Eigenbedarf ohne RESA, Einzelstabfahrt,
+Meldungsfreiheit bei Volllast, Turbinenhochlauf mit automatischer Synchronisation.

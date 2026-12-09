@@ -32,6 +32,9 @@ oder nennt nur einen Näherungswert · **A** = Annahme (typischer Wert für gro�
 | [WW] | K. Way, E. P. Wigner, Phys. Rev. 73 (1948) 1318; Form wie in Todreas/Kazimi bzw. Glasstone/Sesonske | Nachzerfallsleistung P/P₀ = 0,0622·[t^-0,2 − (t+T)^-0,2] |
 | [Fink] | J. K. Fink, J. Nucl. Mater. 279 (2000) 1 | Wärmeleitfähigkeit UO₂ |
 | [W-3] | L. S. Tong, W-3-CHF-Korrelation (SI-Form wie in Todreas/Kazimi, „Nuclear Systems I“) | Kritische Heizflächenbelastung, DNBR |
+| [ISA-18.1] | ANSI/ISA-18.1-1979 (R2004), „Annunciator Sequences and Specifications“ (Norm, nicht im Volltext eingesehen; Folge-Kennungen wie in der Fachliteratur zitiert) | Quittierfolge „R“ (Ringback): kommend blinkt schnell + Hupe, quittiert Dauerlicht, gegangen blinkt langsam bis Rückstellen |
+| [HP-HMI] | B. Hollifield, D. Oliver, I. Nimmo, E. Habibi: „The High Performance HMI Handbook“ (PAS, 2008); ANSI/ISA-101.01-2015 | Gestaltungsgrundsätze 2D-Leitstand: graue Grundgestaltung, Farbe nur für Abweichungen, analoge Bandanzeigen mit Normalbereich |
+| [IEC 60073] | IEC 60073, „Basic and safety principles for man-machine interface – Coding principles for indicators and actuators“ (Norm, nicht im Volltext eingesehen) | Farbkodierung der Stellungsmelder auf den 3D-Wartentafeln (Schaltgeräte: rot = geschlossen/EIN, grün = offen/AUS) |
 
 Nicht nutzbar (Zugriff verweigert/zu groß): Academia-Artikel „Konvoi PWR Core Model with TRACE and
 SUBCHANFLOW“ (403), HZDR-Bericht ROCOM (Datei > 10 MB), Nucleopedia „KWU-Baulinie '80“ (403).
@@ -162,7 +165,8 @@ Frischdampf 2.099 kg/s, F_Q 1,93, F_ΔH 1,52, AO −8 %, min. DNBR 3,46, max. Br
 7. **Regelungen und Reaktorschutz** sind an typische KWU-Konzepte angelehnt (Leistung folgt Turbine,
    Kühlmitteltemperatur-Programm, Leistungsbegrenzung, Steuerstabeinwurf), Grenzwerte und Verzögerungen
    sind **Annahmen**. Bankbezeichnungen und Gruppeneinteilung der Steuerelemente sind fiktiv.
-8. **Elektrik:** Lastfluss nicht berechnet, nur Verfügbarkeitslogik der Schienen + Generatorleistung.
+8. **Elektrik:** Lastfluss nicht berechnet, nur Verfügbarkeitslogik der Schienen + Generatorleistung
+   (Details siehe Abschnitt 5a).
 9. **Containment:** ein Knoten (Luft + Dampf, Dalton), Wärmesenken als Einknotenmodell.
 10. **Dosis:** Dosisleistung in Zonen als qualitative Skala (keine Strahlungstransportrechnung).
 11. **Kritische Wärmestromdichte:** W-3-Korrelation (SI nach Todreas/Kazimi), Eingangsgrößen auf ihren
@@ -179,6 +183,69 @@ Frischdampf 2.099 kg/s, F_Q 1,93, F_ΔH 1,52, AO −8 %, min. DNBR 3,46, max. Br
 15. **Brennstab:** 5 radiale Knoten (4 Pellet + Hülle), Wärmeleitfähigkeit UO₂ nach Fink, Spaltleitwert konstant,
     kein Abbrandeinfluss auf Wärmeleitfähigkeit, keine Hüllrohr-Oxidation/Verformung.
 16. **KKS-Kennzeichen** an Bauteilen sind an die Systematik angelehnt, aber vereinfacht und fiktiv.
+17. **HKMP-Rückströmung:** Eine abgeschaltete Hauptkühlmittelpumpe wird von den laufenden Schleifen rückwärts
+    durchströmt; eine Rücklaufsperre ist nicht modelliert. Die Pumpenkennlinie hat für Rückströmung einen
+    erhöhten Widerstandsbeiwert (K_REV = 2,0 statt 0,35), kalibriert auf ≈ 30 % Rückströmung in der
+    abgeschalteten Schleife und ≈ 75 % Kerndurchsatz im 3-Pumpen-Betrieb (Größenordnung für 4-Loop-DWR,
+    **Annahme**). Der Pumpenauslauf folgt s = 1/(1 + t/τ) mit τ = 15 s (hydraulisches Moment ∝ s²) plus
+    Lager-/Dichtungsreibung unterhalb 25 % Drehzahl (Stillstand nach ≈ 2–3 min, **Annahme**).
+
+## 5a. Leittechnik, Elektrik und Meldungen (M4) – Annahmen
+
+**Elektrische Versorgung** (`src/sim/electrical/electrical.ts`, reine Verfügbarkeitslogik):
+
+| Größe | Wert | Anmerkung |
+|---|---|---|
+| Eigenbedarf bei Volllast | 75 MW | ≈ 5 % der Bruttoleistung (Größenordnung KWU-DWR) |
+| Eigenbedarf im Inselbetrieb | 75 MW · (0,3 + 0,7 · min(1, n + 0,2)) | sinkt mit der Reaktorleistung |
+| Zulässiges Drehzahlband Inselbetrieb | 0,94 … 1,08 (relativ) | außerhalb: Eigenbedarf spannungslos |
+| Dieselstartzeit bis Lastübernahme | 10 s | Annahme; reale Anlagen ≈ 10–15 s |
+| Batterieentladung / -ladung | 2 h / 8 h | Annahme |
+| Verbraucher an Notstromschienen | Volumenregelpumpen, DH-Zusatzheizer, Borsäure-Einspeisung, DH-Entnahme | in M6 zusätzlich Not-/Nachkühlpumpen |
+
+Bei Unterspannung des Eigenbedarfs lösen HKMP, Haupt-Speisepumpen, Kühlwasser- und Vakuumpumpen aus und
+müssen nach Spannungswiederkehr von Hand wieder eingeschaltet werden (keine automatische Lastaufschaltung).
+
+**Turbinenregelung beim Lastabwurf:** Drehzahl-PI-Regler (K_p = 20 ≙ 5 % Statik, K_i = 2 1/s), Schnellschluss
+der Stellventile und Abfangventile vor den ND-Teilen bei Lastabwurf (Generatorschalter AUS bei laufender
+Turbine), Integrator-Rücksetzung beim Öffnen des Generatorschalters. Ergebnis im Test: Lastabwurf auf
+Eigenbedarf ohne RESA, Überdrehzahl ≤ 8 %. Beim Hochlauf mit automatischer Synchronisation schwingt die
+Drehzahl um ≈ 1 % über (akzeptiert, reale Turbinenregler erreichen < 0,5 %).
+
+**Meldungen** (`src/sim/alarms/`, 58 Meldungen, Priorität 1 = Gefahr/rot, 2 = Störung/gelb, 3 = Betrieb/weiß).
+Ausgewählte Grenzwerte (alle **Annahmen**, an üblichen Auslegungsabständen zum Schutzgrenzwert orientiert):
+
+| Meldung | Grenzwert |
+|---|---|
+| Leistung hoch | n > 103 % |
+| Periode kurz | 0 < T < 20 s |
+| DNBR niedrig | MDNBR < 1,6 (bei n > 5 %) |
+| BS-Temperatur hoch | T_max > 1.800 °C |
+| Axiale / radiale Schieflast | \|AO\| > 10 % bzw. Quadranten-Schieflast > 2 % |
+| D-Bank Einfahrgrenze | D-Bank > 60 % eingefahren (Leistungsbetrieb) |
+| DH-Druck hoch / niedrig | > 163 bar / < 152 bar |
+| DH-Füllstand hoch / niedrig | > 75 % / < 20 % |
+| T-mittel-Abweichung | \|T_m − T_soll\| > 3 K |
+| Unterkühlung niedrig | < 15 K |
+| Kühlmitteldurchsatz | < 90 % des Nenndurchsatzes (bei n > 5 %) |
+| T heiß hoch | > 332 °C |
+| Abblasebehälter Druck hoch | > 3 bar |
+| DE-Füllstand niedrig / hoch / Abweichung | < 35 % / > 75 % / > 10 % vom Sollwert (Schmalbereich) |
+| FD-Druck hoch / niedrig | > 80 bar / < 55 bar |
+| Überdrehzahl | > 105 % |
+| Kondensatorvakuum schlecht | > 150 mbar (bei laufender Turbine) |
+| Batterie | Ladezustand < 50 % |
+
+**Quittierfolge:** angelehnt an ISA-18.1, Folge „R“ (mit Rückmeldung): kommend = schnelles Blinken + Hupe,
+quittiert = Dauerlicht, gegangen nach Quittierung = langsames Blinken bis „Rückstellen“, gegangen vor
+Quittierung = weiter schnelles Blinken. Der Quittierzustand ist reine Bedienoberfläche, nicht Teil der
+Simulation (Spielstände enthalten ihn nicht). Meldungen, die beim Laden schon anstehen, gelten als quittiert.
+
+**Gestaltung:** 2D-Leitstand nach dem High-Performance-HMI-Ansatz (ISA-101, Hollifield et al.: graue
+Grundgestaltung, Farbe nur für Abweichungen und Meldungen). Die 3D-Wartentafeln sind dagegen an ältere
+KWU-Mosaiktafeln angelehnt; Stellungsmelder nach IEC 60073 für Schaltgeräte: rot = EIN/AUF, grün = AUS/ZU.
+Der Aufbau (Tafelsegmente, Pulte, Schichtleiterplatz) ist eine freie Gestaltung, keine Nachbildung einer
+realen Warte.
 
 ## 6. Lizenzen
 

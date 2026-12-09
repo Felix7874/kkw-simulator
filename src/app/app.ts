@@ -135,6 +135,7 @@ export class App {
     this.engine.onFrame((dt, time) => {
       sharedUniforms.uTime.value = time;
       this.rig.update(dt);
+      this.env.interior = ControlRoomLive.contains(this.engine.camera.position);
       this.env.update(dt, time);
       this.updateNightLights();
       if (!this.leitstand.visible) {
