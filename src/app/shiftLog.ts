@@ -147,6 +147,22 @@ export function describeCommand(c: Command): { key: string; params?: Record<stri
       return { key: `log.diesel.${c.action}`, params: { n: c.train + 1 } };
     case 'lowPowerBypass':
       return { key: 'log.lowPowerBypass', params: { v: t(onOff(c.on)) } };
+    case 'siReset':
+      return { key: 'log.siReset' };
+    case 'eccsPump':
+      return { key: 'log.eccsPump', params: { k: c.kind === 'hp' ? 'HD' : 'ND', n: c.train + 1, v: t(c.mode === 0 ? 'ls.auto' : c.mode === 1 ? 'ls.off' : 'ls.on') } };
+    case 'accIso':
+      return { key: 'log.accIso', params: { n: c.loop + 1, v: t(c.iso ? 'ls.closed' : 'ls.open') } };
+    case 'vent':
+      return { key: 'log.vent', params: { v: fmt(c.value * 100, 0) } };
+    case 'cooldown':
+      return { key: 'log.cooldown', params: { v: t(onOff(c.on)) } };
+    case 'mobileFeed':
+      return { key: 'log.mobileFeed', params: { v: t(onOff(c.on)) } };
+    case 'dieselRepair':
+      return { key: 'log.dieselRepair', params: { n: c.train + 1 } };
+    case 'malf':
+      return { key: 'log.malf', params: { v: t(`cause.${c.malf.id}`) } };
     default:
       return null;
   }

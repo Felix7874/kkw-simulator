@@ -144,7 +144,7 @@ export function applyMalf(st: PlantState, m: Malf, events: SimEvent[]): void {
       turbineTrip(st, 'scenario', events);
       break;
   }
-  events.push({ t: st.t, code: 'malf', sev: 2, detail: m.id + (m.idx !== undefined && m.idx >= 0 ? ':' + (m.idx + 1) : '') });
+  events.push({ t: st.t, code: 'malf', sev: 2, detail: m.id });
 }
 
 /** fällige Störungen des laufenden Szenarios anwenden */

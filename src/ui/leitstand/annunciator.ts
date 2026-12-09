@@ -175,10 +175,32 @@ export class AnnunciatorView {
       const defs = ALARMS.filter((a) => a.group === g);
       const grid = h('div', { class: 'an-grid' });
       for (const d of defs) grid.append(this.tile(d));
-      this.el.append(h('div', { class: 'an-group' }, h('div', { class: 'an-gt', 'data-i18n': `alarmGroup.${g}` }, t(`alarmGroup.${g}`)), grid));
+      const group = h('div', { class: 'an-group' }, h('div', { class: 'an-gt', 'data-i18n': `alarmGroup.${g}` }, t(`alarmGroup.${g}`)), grid);
+      this.groups.push(group);
+      this.counts.push(defs.length);
+      this.el.append(group);
     }
     model.onChange(() => this.refresh());
     this.refresh();
+    new ResizeObserver(() => this.layout()).observe(this.el);
+  }
+  private groups: HTMLElement[] = [];
+  private counts: number[] = [];
+  /**
+   * Spaltenaufteilung: alle Gruppen nebeneinander mit gleicher Zeilenzahl; gewählt wird die kleinste
+   * Zeilenzahl, bei der jede Kachel mindestens TILE px breit bleibt.
+   */
+  private layout(): void {
+    const w = this.el.clientWidth - 16 - 6 * (this.groups.length - 1);
+    if (w <= 0 || window.matchMedia('(max-width: 800px)').matches) return;
+    const TILE = 86;
+    let cols: number[] = [];
+    for (let r = 2; r <= 30; r++) {
+      cols = this.counts.map((n) => Math.ceil(n / r));
+      if (cols.reduce((a, b) => a + b, 0) * TILE <= w) break;
+    }
+    this.el.style.setProperty('--an-cols', cols.map((c) => `minmax(0, ${c}fr)`).join(' '));
+    this.groups.forEach((g, i) => g.style.setProperty('--an-c', String(cols[i])));
   }
   private tile(d: AlarmDef): HTMLElement {
     const el = h('div', { class: `an-tile p${d.prio}`, title: t(`alarm.${d.key}`) }, h('span', {}, t(`alarm.${d.key}`)));

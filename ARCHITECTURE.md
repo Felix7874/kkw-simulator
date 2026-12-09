@@ -47,12 +47,16 @@ src/
 │   │                       4 Diesel (Autostart ≈ 10 s), Batterien (2 h) – electrical.ts
 │   ├── control/            PID-Bausteine, Stab-, Druck-, Füllstands-, Speisewasser-,
 │   │                       Turbinen-, Borregelung, Leistungsbegrenzung
-│   ├── safety/             Reaktorschutz (RESA-Kriterien, STEW), Verriegelungen,
-│   │                       Notkühlung (Druckspeicher, HD/ND-Einspeisung, Flutbehälter),
-│   │                       Sicherheitsbehälter (Druck, H₂, Rekombinatoren, Venting)
-│   ├── alarms/             Meldekatalog (58 Meldungen, Prio 1–3, 6 Tafelgruppen) + Grenzwertlogik
+│   ├── safety/             protection.ts (RESA-Kriterien, STEW, TUSA, Verriegelungen),
+│   │                       breaks.ts (kritische/unterkritische Leckausströmung),
+│   │                       eccs.ts (Notkühlkriterien, Druckspeicher, HD/ND-Einspeisung, Flutbehälter,
+│   │                       Sumpfumschaltung, Nachkühlung, Teilabfahren, mobile DE-Bespeisung),
+│   │                       containment.ts (Sicherheitsbehälter: Luft/Dampf/H₂, Kondensation, Zr-Oxidation,
+│   │                       Rekombinatoren, gefilterte Druckentlastung, Leckage, qualitative Aktivität/Dosis)
+│   ├── alarms/             Meldekatalog (81 Meldungen, Prio 1–3, 7 Tafelgruppen) + Grenzwertlogik
 │   │                       (alarmDefs.ts, alarms.ts); die Quittierfolge liegt in der UI
-│   ├── scenarios/          Störfall-Szenarien, Fehlerinjektion, Auswertung/Score
+│   ├── scenarios.ts        10 Störfall-Szenarien (Ausgangszustand, Störungen mit Zeitpunkt), Fehlerinjektion
+│   │                       (`applyMalf`), Kennwerte für die Auswertung (`updateMetrics`), deterministisch
 │   ├── plant.ts            Klasse `Plant`: Zustand + `step(dt)` + `apply(cmd)`
 │   ├── state.ts            Zustandsbaum `PlantState` (nur Daten/TypedArrays ⇒ structuredClone-fähig)
 │   ├── init.ts             Kalibrierung + stationäre Anfangszustände (Volllast, Teillast, Nulllast)
@@ -71,14 +75,16 @@ src/
 │   ├── viz/                viewController.ts (X-Ray, Schnitte, Explosion, Ebenen, Beschriftungen),
 │   │                       picking.ts (Auswahl/Hover), coreViz.ts (Kern-Heatmap, Stäbe, Tscherenkow,
 │   │                       BE-Detail), flowViz.ts (Strömungspartikel, Leitungstemperatur, Drehteile),
-│   │                       plumes.ts (Kühlturm-/Abblase-/Dieselschwaden), colormap.ts (Farbskalen)
+│   │                       plumes.ts (Kühlturm-/Abblase-/Dieselschwaden, Leckstrahl, Venting), colormap.ts (Farbskalen)
 │   └── cameras/            Orbit, Flug, First-Person mit Kollision, Fokusfahrten, Touren
 ├── ui/                     HUD, Toolbar, Panels (viewPanel.ts, infoPanel.ts, coreLegend.ts,
 │                           liveValues.ts), Szenario-/Guided-UI
 │   └── leitstand/          2D-Leitstand: leitstand.ts (Rahmen, Seitenleiste, Tastatur), annunciator.ts
 │                           (ISA-18.1-Quittierfolge), mimic.ts (SVG-Fließbild), faceplate.ts (Bedienfenster),
 │                           widgets.ts (Schalter mit Schutzklappe, Tipptasten, Sollwertsteller, Rundinstrumente),
-│                           trendChart.ts (Linienschreiber), coreMap.ts, pages/ (8 Bilder)
+│                           trendChart.ts (Linienschreiber), coreMap.ts, pages/ (9 Bilder)
+│   └── scenarioPanel.ts    Szenario-Auswahl, Lauf-Anzeige, Auswertung (Texte: app/scenarioText.ts,
+│                           Kriterien: app/scenarioEval.ts)
 └── audio/                  Prozedurales Sound-Design (horn.ts: Meldehupe per WebAudio)
 tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 ```
@@ -122,8 +128,12 @@ tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 | Turbine/Generator | Dampfdurchsatz ∝ Ventil·Druck, HD/ND-Verzögerungen, Rotorgleichung, Polradwinkel am Netz | 0,1 s |
 | Regelungen | PI(D)-Glieder mit Totzonen, Stellgeschwindigkeiten, Verriegelungen | 0,1 s |
 | Sicherheitssysteme | Grenzwertlogik mit Verzögerungen, 2-von-4-Auswahl (vereinfacht) | 0,1 s |
+| Leck / Heizrohrleck | unterkühlt Bernoulli, gesättigt HEM-artige kritische Massenstromdichte, Dampf nach idealem Gas, Mischung über Dampfgehalt; nach unten durch unterkritische Ausströmung begrenzt | mit Leck 0,05 s, großes Leck 0,02 s |
+| Notkühlung | Druckspeicher (adiabat, γ = 1,3), HD/ND-Pumpen mit Förderkennlinie, Flutbehälter → Sumpf, Nachkühler; Einspeisung kaltseitig in den Ringraum (Durchströmung Ringraum → Kern → oberes Plenum), heißseitig ins obere Plenum | mit Notkühlsignal 0,1 s |
+| Sicherheitsbehälter | ein Gasknoten (Luft + Dampf + H₂, Dalton), Wasser/Sumpf, Wandwärmesenke mit Kondensation (Uchida), Zr-Oxidation (parabolisch, Arrhenius) je Kernknoten, 60 Rekombinatoren, Venting, Leckage | Simulationsschritt |
 
-Simulationsschritt: 0,1 s (Zeitraffer ≤ ×10), 0,25 s (≤ ×100), 0,5 s (darüber). Reihenfolge je Schritt
+Simulationsschritt: 0,1 s (Zeitraffer ≤ ×10), 0,25 s (≤ ×100), 0,5 s (darüber); bei offenem Leck oder
+Notkühlsignal unterteilt `Plant.step` intern feiner (siehe Tabelle). Reihenfolge je Schritt
 (`Plant.step`): Befehle → Elektrik (Netz, Eigenbedarf, Diesel) → Regelungen/Pumpen → Primärkreis-Impuls → Kern (Neutronik + Brennstab) →
 Primärkreis-Energie → Druck → Abblasetank → Sekundärseite (Abblaseventile, Sammler, Speisewasser,
 Dampferzeuger, Turbine, Kondensator) → Reaktorschutz → Meldungen. Gemessen: ≈ 0,12 ms pro 0,1-s-Schritt (Node 22, ein Kern) ⇒ ×1000 läuft
@@ -178,15 +188,23 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
   Bauteil: Live-Werte, Funktion, Modellgrenzen; Doppelklick fliegt hin, Röntgen schaltet sich zu, wenn das
   Bauteil in einem Gebäude steckt). Touren: „Rundflug“, „Weg der Energie“, „Sicherheitsbarrieren“ mit
   Erklärtexten; eigene Mausbewegung oder `Esc` beendet sie. Foto-Modus: UI aus, `P` speichert PNG (2×).
-* **2D-Leitstand** (Vollbild-Überlagerung, Taste `L`, Bilder `F1`–`F8`): Meldetableau oben (6 Gruppen,
+* **2D-Leitstand** (Vollbild-Überlagerung, Taste `L`, Bilder `F1`–`F9`): Meldetableau oben (7 Gruppen, Spalten
+  je Gruppe so verteilt, dass alle Gruppen nebeneinander mit gleicher Zeilenzahl stehen;
   Quittierfolge ISA-18.1 „R“: neu = schnelles Blinken + Hupe, quittiert = Dauerlicht, gegangen =
   langsames Blinken bis Rückstellen), darunter das gewählte Bild und eine feste Seitenleiste
   (Hauptkennwerte, RESA/TUSA von Hand, Quittieren/Hupe ab/Rückstellen). Bilder: Übersicht
   (SVG-Fließbild, Symbole öffnen Bedienfenster), Reaktor, Primärkreis, DE/Speisewasser, Turbine,
-  Elektro (Einpolschaltbild), Schreiber (1 h mit 1 s, 24 h verdichtet), Meldungen + Schichtbuch (Export).
+  Elektro (Einpolschaltbild), Notkühlung/Sicherheitsbehälter (Fließbild, 4 Stränge mit Wahlschaltern
+  AUS/AUTO/EIN, Druckspeicher-Absperrung, Notkühlsignal rücksetzen, Teilabfahren, mobile DE-Bespeisung,
+  Venting, H₂/Aktivität/Dosis), Schreiber (1 h mit 1 s, 24 h verdichtet), Meldungen + Schichtbuch (Export).
   Gestaltung nach High-Performance-HMI: ruhige Grautöne, Farbe nur für Abweichungen; folgenschwere
   Befehle hinter Schutzklappe (4 s scharf), Stabfahren als Tipptaste (fährt nur, solange gedrückt).
   Solange der Leitstand offen ist, rendert die 3D-Szene nur mit 4 Hz und die Kamera ignoriert Tasten.
+* **Szenarien** (Taste `N`): 10 Störfälle mit Lernziel, typischem Ablauf und Handlungsschritten; Start aus
+  definiertem Ausgangszustand, Störung nach 20 s Vorlauf. Lauf-Anzeige (unten rechts) mit Zeit seit
+  Störungsbeginn; Auswertung mit Kriterien (Hüllrohrtemperatur, DNBR, Drücke, H₂, Freisetzung, …) und
+  Zeitleiste aus dem Schichtbuch. Zusätzlich freie Starts (Volllast/50 %/Nulllast) und frei aufschaltbare
+  Störungen.
 * **3D-Leitwarte**: 9 Tafelsegmente mit Live-Meldetableau, Fließbild-Ausschnitten (Stellungsmelder rot =
   EIN/AUF, grün = AUS/ZU), Rundinstrumenten und Linienschreibern sowie 13 Live-Bildschirme. Gezeichnet
   wird nur, solange die Kamera in der Warte ist (Tafeln/Bildschirme gestaffelt ≈ 1 Hz, Tableau nur bei
@@ -207,4 +225,7 @@ IF97-Verifikation, stationäre Kritikalität, Periode nach Reaktivitätssprung v
 Xenon-Gleichgewicht und Xenon-Peak nach Abschaltung, Nachzerfallswärme vs. Way-Wigner,
 Energiebilanz im stationären Betrieb, Stabilität bei Volllast, RESA-Verhalten, Naturumlauf,
 Notstromfall (Diesel übernehmen), Lastabwurf auf Eigenbedarf ohne RESA, Einzelstabfahrt,
-Meldungsfreiheit bei Volllast, Turbinenhochlauf mit automatischer Synchronisation.
+Meldungsfreiheit bei Volllast, Turbinenhochlauf mit automatischer Synchronisation; M6 (safety.test.ts):
+Leckausströmung (Größenordnungen), Sicherheitsbehälter-Druck nach Dampfeintrag gegen Handrechnung,
+kleines/großes Leck, Heizrohrleck, Station Blackout, Speisewasserverlust, Steuerstab-Fehlfahrt,
+Turbinenschnellschluss, Determinismus der Szenarien.

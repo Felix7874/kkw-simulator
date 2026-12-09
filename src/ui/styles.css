@@ -909,3 +909,214 @@ body.photo-mode #labels-layer {
   white-space: nowrap;
   z-index: 30;
 }
+
+/* ---------- Szenarien (M6) ---------- */
+.scn-panel {
+  width: 360px;
+}
+.scn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.scn-item {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.scn-item-head {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.scn-item-head:hover,
+.scn-item-head[aria-expanded='true'] {
+  background: rgba(70, 200, 255, 0.08);
+}
+.scn-item-head .scn-t {
+  font-weight: 600;
+  font-size: 13px;
+}
+.scn-item-head .scn-d {
+  color: var(--warn);
+  font-size: 10px;
+  letter-spacing: 1px;
+  flex: none;
+}
+.scn-detail {
+  padding: 4px 10px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.scn-detail p {
+  margin: 2px 0 6px;
+}
+.scn-h {
+  color: var(--accent);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 6px;
+}
+.scn-steps {
+  margin: 2px 0 8px;
+  padding-left: 18px;
+}
+.scn-steps li {
+  margin: 2px 0;
+}
+.scn-meta {
+  margin: 4px 0 8px;
+}
+.chip.warn {
+  border-color: rgba(255, 176, 32, 0.45);
+  cursor: pointer;
+}
+.chip.warn:hover {
+  background: rgba(255, 176, 32, 0.15);
+}
+.scn-hud {
+  position: absolute;
+  right: 12px;
+  bottom: 40px;
+  width: 330px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 176, 32, 0.5);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  box-shadow: var(--shadow);
+  font-size: 12px;
+}
+.scn-hud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.scn-hud-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.scn-hud-time {
+  font-family: var(--mono);
+  color: var(--warn);
+  flex: none;
+}
+.scn-hud-time.pre {
+  color: var(--text-dim);
+}
+.scn-hud-goal {
+  color: var(--text-dim);
+  margin: 3px 0;
+}
+.scn-hud-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  min-height: 14px;
+}
+.scn-hud-hint.ready {
+  color: var(--ok);
+}
+.scn-hud-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.scn-hud-btns .chip {
+  cursor: pointer;
+}
+.scn-eval-body {
+  font-size: 13px;
+}
+.scn-score {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.scn-score.all {
+  color: var(--ok);
+}
+.scn-score.part {
+  color: var(--warn);
+}
+.scn-score.low {
+  color: var(--alarm);
+}
+.scn-eval {
+  width: 100%;
+  border-collapse: collapse;
+}
+.scn-eval th {
+  text-align: left;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 6px;
+}
+.scn-eval td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.scn-eval td.mark {
+  width: 22px;
+  font-weight: 700;
+}
+.scn-eval tr.ok td.mark {
+  color: var(--ok);
+}
+.scn-eval tr.fail td.mark {
+  color: var(--alarm);
+}
+.scn-eval .mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.scn-facts {
+  margin: 8px 0;
+}
+.scn-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+.scn-timeline li {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.scn-timeline li .mono {
+  font-family: var(--mono);
+  color: var(--text-dim);
+  flex: 0 0 72px;
+}
+.scn-timeline li.k-cmd span:last-child {
+  color: var(--accent);
+}
+.scn-timeline li.s3 span:last-child {
+  color: var(--alarm);
+}
+.scn-timeline li.s2 span:last-child {
+  color: var(--warn);
+}
+@media (max-width: 760px) {
+  .scn-hud {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: 60px;
+  }
+}

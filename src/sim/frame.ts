@@ -4,6 +4,7 @@ import type { PlantState, BoronMode, TurbineMode, ScenarioMetrics } from './stat
 import { N_LOOPS } from './state';
 import { CORE0, DC, UP, VOL } from './thermal/rcs';
 import { ECCS } from './safety/eccs';
+import { DIESEL_REPAIR_S } from './scenarios';
 
 /**
  * Anzeige-Datensatz (Worker → UI), in Anzeige-Einheiten: bar, °C, MW, %, ppm, pcm, kg/s.
@@ -131,7 +132,7 @@ export interface SimFrame {
   };
   scenario: { id: string; t0: number; done: number; metrics: ScenarioMetrics };
   secondary: { headerPressureBar: number; condenserMbar: number; cwPumps: number; vacuumPumps: boolean; fwPumps: boolean[]; startupPump: boolean; fwHeaderBar: number; tFw: number; efw: boolean[]; bypass: number; bypassFlow: number; tCwIn: number };
-  elec: { gridOk: boolean; reserveOk: boolean; normalBus: boolean; island: boolean; ebus: boolean[]; diesel: number[]; dieselTimer: number[]; dieselAuto: boolean[]; dieselFail: boolean[]; battery: number[] };
+  elec: { gridOk: boolean; reserveOk: boolean; normalBus: boolean; island: boolean; ebus: boolean[]; diesel: number[]; dieselTimer: number[]; dieselAuto: boolean[]; dieselFail: boolean[]; battery: number[]; /** Restzeit bis Reparatur gestörter Diesel möglich [s]; −1 = keine Störung */ dieselRepairIn: number };
   turbine: {
     genPowerMW: number;
     netMW: number;
@@ -366,6 +367,7 @@ export function buildFrame(st: PlantState): SimFrame {
       dieselTimer: Array.from(st.elec.dieselTimer),
       dieselAuto: Array.from(st.elec.dieselAuto, (v) => v === 1),
       dieselFail: Array.from(st.elec.dieselFail, (v) => v === 1),
+      dieselRepairIn: st.elec.dieselFail.some((v) => v === 1) ? Math.max(0, DIESEL_REPAIR_S - (st.t - (st.scenario.flags.dieselFailT ?? -1e9))) : -1,
       battery: Array.from(st.elec.battery),
     },
     turbine: {

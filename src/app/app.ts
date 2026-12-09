@@ -23,6 +23,7 @@ import { PAGE_IDS, type PageId } from '../ui/leitstand/leitstand';
 import { ViewController, type Axis } from '../render/viz/viewController';
 import { Picker } from '../render/viz/picking';
 import { ViewPanel, type ClipPreset } from '../ui/viewPanel';
+import { ScenarioPanel } from '../ui/scenarioPanel';
 import { InfoPanel } from '../ui/infoPanel';
 import { liveRows } from '../ui/liveValues';
 import type { PlantComponent } from '../render/plant/plantModel';
@@ -62,6 +63,8 @@ export class App {
   view!: ViewController;
   picker!: Picker;
   viewPanel!: ViewPanel;
+  scenarios!: ScenarioPanel;
+  private scnBtn!: HTMLButtonElement;
   info!: InfoPanel;
   coreViz!: CoreViz;
   flowViz!: FlowViz;
@@ -136,6 +139,7 @@ export class App {
       this.hud.update(f, this.sim.actualRate);
       this.hud.updateAlarms(f);
       this.leitstand.update(f);
+      this.scenarios.update(f);
     });
     this.buildToolbar(ui);
     this.sim.onEvent((e) => {
@@ -297,6 +301,7 @@ export class App {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || this.leitstand.visible) return;
       if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
+      else if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey) this.scenarios.toggle();
       else if (e.code === 'Escape' && document.body.classList.contains('photo-mode')) this.setPhotoMode(false);
       else if (e.code === 'KeyP' && document.body.classList.contains('photo-mode')) this.savePhoto();
       else if (e.code === 'Escape' && this.rig.touring) this.rig.stopTour();
@@ -358,7 +363,19 @@ export class App {
       tours: TOURS.map((x) => ({ id: x.id, title: x.title })),
       onTour: (id) => this.startTour(id),
       onPhoto: () => this.setPhotoMode(true),
-      onVisibility: (v) => this.viewBtn && setClass(this.viewBtn, 'on', v),
+      onVisibility: (v) => {
+        if (this.viewBtn) setClass(this.viewBtn, 'on', v);
+        if (v && this.scenarios?.visible) this.scenarios.toggle(false);
+      },
+    });
+    this.scenarios = new ScenarioPanel(ui, {
+      start: (id) => this.sim.start(id),
+      send: (c) => this.send(c),
+      log: this.log,
+      onVisibility: (v) => {
+        if (this.scnBtn) setClass(this.scnBtn, 'on', v);
+        if (v && this.viewPanel.visible) this.viewPanel.toggle(false);
+      },
     });
     this.info = new InfoPanel(ui, {
       onFocus: (c) => this.focusComponent(c),
@@ -521,6 +538,7 @@ export class App {
         this.crLive.invalidate();
         this.plant.model.relabel();
         this.viewPanel.relabel();
+        this.scenarios.relabel();
         this.info.relabel(this.sim.frame);
         this.legend.relabel();
         this.renderTourCaption();
@@ -558,7 +576,8 @@ export class App {
     const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
     this.lsButton = h('button', { title: `${t('ls.title')} (L)`, onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
     this.viewBtn = h('button', { title: t('view.shortcut'), onclick: () => this.viewPanel.toggle() }, h('span', { class: 'ico' }, '◩'), h('span', { 'data-i18n': 'menu.view' }, t('menu.view')));
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn);
+    this.scnBtn = h('button', { title: `${t('scn.title')} (N)`, onclick: () => this.scenarios.toggle() }, h('span', { class: 'ico' }, '⚠'), h('span', { 'data-i18n': 'scn.short' }, t('scn.short')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn, this.scnBtn);
     ui.append(this.toolbar);
     this.rig.on('mode', (m) => {
       (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));

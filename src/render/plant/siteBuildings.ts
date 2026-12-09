@@ -179,6 +179,9 @@ export function buildSiteBuildings(model: PlantModel): void {
     for (const y of [H + 0.4, H * 0.5]) for (let i = 0; i < 4; i++) mb.addAt(box(0.4, 0.4, 0.4), red, new THREE.Vector3(sx + Math.cos((i * Math.PI) / 2) * 2.2, y, sz + Math.sin((i * Math.PI) / 2) * 2.2));
     if (!model.nightLights.includes(red)) model.nightLights.push(red);
     model.add('stack', mb.build(), { explode: new THREE.Vector3(10, 0, 0), labelOffset: new THREE.Vector3(0, 4, 0) });
+    // Austritt der gefilterten Druckentlastung (Venting) über den Fortluftkamin
+    model.fx.stackTop = new THREE.Object3D();
+    model.fx.stackTop.position.set(sx, H + 1, sz);
     model.collision.addCylinder({ x: sx, z: sz, r: 3, y0: 0, y1: H });
   }
   // ---------- Notstromdieselgebäude ----------

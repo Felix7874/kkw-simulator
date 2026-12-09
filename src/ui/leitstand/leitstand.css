@@ -113,7 +113,7 @@
 /* Meldetableau */
 .annun {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: var(--an-cols, repeat(7, minmax(0, 1fr)));
   gap: 6px;
   padding: 6px 8px;
   background: #12171c;
@@ -131,7 +131,7 @@
 }
 .an-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(var(--an-c, 2), minmax(0, 1fr));
   gap: 2px;
 }
 .an-tile {
@@ -245,6 +245,9 @@ body.reduced-motion .ls-trip {
     grid-template-columns: repeat(2, 1fr);
     max-height: 30vh;
     overflow-y: auto;
+  }
+  .an-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
 }
 .ls-box {
@@ -1233,4 +1236,61 @@ body.reduced-motion .mm-flow {
 .bat-v {
   font-family: var(--mono);
   font-size: 10.5px;
+}
+
+/* ---------- Notkühlung & Sicherheitsbehälter (M6) ---------- */
+.sf-mimic {
+  min-height: 260px;
+  max-height: 330px;
+}
+.sf-shell {
+  fill: rgba(80, 95, 110, 0.12);
+  stroke: #8a96a2;
+  stroke-width: 2.5;
+}
+.sf-shell.warn {
+  stroke: var(--ls-p2);
+}
+.sf-shell.alarm {
+  stroke: var(--ls-p1);
+  stroke-width: 3.5;
+}
+.sf-floor {
+  fill: none;
+  stroke: #6a7580;
+  stroke-width: 2;
+}
+.mm-pipe.sf-thin {
+  stroke-width: 3;
+}
+.mm-pipe.iso {
+  stroke: #4a545d;
+  stroke-dasharray: 4 3;
+}
+.mm-pipe.sf-sumpline {
+  stroke: #3b4650;
+}
+.mm-pipe.sf-sumpline.on {
+  stroke: #46719c;
+}
+.sf-jet {
+  fill: none;
+  stroke: var(--ls-p1);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 3 4;
+  animation: mm-flow 0.5s linear infinite;
+}
+body.reduced-motion .sf-jet {
+  animation: none;
+}
+.mm-machine.on {
+  stroke: var(--ls-acc);
+  stroke-width: 2;
+}
+.ro.on .ro-v {
+  color: #9fe0a8;
+}
+.mm-pump.on + .mm-sym {
+  fill: #1b2228;
 }

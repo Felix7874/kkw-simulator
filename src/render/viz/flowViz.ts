@@ -243,8 +243,11 @@ function speedOf(p: FlowPath, f: SimFrame): number {
       return THREE.MathUtils.clamp(f.rcs.surge / 40, -1, 1) * 2;
     case 'spray':
       return 2 * f.rcs.spray;
-    case 'eccs':
-      return f.prot.si && f.rcs.pressureBar < 30 ? 2 : 0;
+    case 'eccs': {
+      // je Einspeiseleitung: Anteil der Pumpen-Einspeisung (8 Leitungen) plus eigener Druckspeicher (heiß/kalt je ½)
+      const w = Math.max(0, f.rcs.siFlow - f.eccs.accFlow.reduce((a, b) => a + b, 0)) / 8 + f.eccs.accFlow[k] / 2;
+      return w > 0.5 ? 0.5 + 2.5 * Math.min(1, w / 150) : 0;
+    }
     default:
       return 0;
   }

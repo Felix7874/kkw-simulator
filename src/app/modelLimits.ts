@@ -33,8 +33,8 @@ const L: Record<string, Bilingual> = {
     en: 'Simple mass and energy balance with rupture disc; no condensation dynamics.',
   },
   sg: {
-    de: 'U-Rohr-Dampferzeuger als Wärmeübertrager mit gemitteltem Wärmedurchgang, Sekundärseite als gesättigtes Volumen mit Schwell-/Schrumpfeffekt (vereinfacht). Kein Rohrbündel-Detail, kein Heizrohrleck.',
-    en: 'U-tube steam generator as heat exchanger with averaged heat transfer, secondary side as saturated volume with simplified swell/shrink. No tube-bundle detail, no tube leak.',
+    de: 'U-Rohr-Dampferzeuger als Wärmeübertrager mit gemitteltem Wärmedurchgang, Sekundärseite als gesättigtes Volumen mit Schwell-/Schrumpfeffekt (vereinfacht). Heizrohrleck als Ausströmung aus dem kalten Ende der Schleife (Bernoulli) mit qualitativer Aktivitätsverschleppung; kein Rohrbündel-Detail.',
+    en: 'U-tube steam generator as heat exchanger with averaged heat transfer, secondary side as saturated volume with simplified swell/shrink. Tube leak as discharge from the cold end of the loop (Bernoulli) with qualitative activity carry-over; no tube-bundle detail.',
   },
   mcp: {
     de: 'Homologe Pumpenkennlinie (vereinfacht), Auslaufen über Schwungmasse; keine Dichtungs- oder Lagerdynamik, keine Kavitation.',
@@ -45,8 +45,8 @@ const L: Record<string, Bilingual> = {
     en: 'One-dimensional momentum balance per loop with temperature transport delay; no detailed natural circulation, no two-phase flow in the piping.',
   },
   safety: {
-    de: 'Not- und Nachkühlsysteme werden in M6 vertieft; derzeit vereinfachte Ein/Aus-Logik über das Reaktorschutzsystem ohne hydraulische Details.',
-    en: 'Emergency and residual heat removal systems are refined in M6; currently simplified on/off logic via the reactor protection system without hydraulic detail.',
+    de: 'Druckspeicher als adiabat expandierendes Gaspolster mit Ausströmbeiwert; HD- und ND-Pumpen mit linearer Förderkennlinie bis zur Nullförderhöhe (≈ 110 bzw. 10 bar), Flutbehälter und Sumpf als Massenbilanz, Nachkühler mit festem Wirkungsgrad. Keine Rohrleitungshydraulik, keine Mindestmengenleitung, keine Sumpfsieb-Verstopfung, keine Gemischwirkung in der Einspeisestelle (Einspeisung direkt in Ringraum bzw. oberes Plenum).',
+    en: 'Accumulators as an adiabatically expanding gas cushion with a discharge coefficient; HP and LP pumps with a linear head curve up to shut-off (≈ 110 and 10 bar), flooding tanks and sump as mass balance, RHR heat exchanger with fixed effectiveness. No piping hydraulics, no minimum-flow line, no sump screen clogging, no mixing effects at the injection point (injection directly into downcomer or upper plenum).',
   },
   turbine: {
     de: 'Turbosatz als Leistungsbilanz mit Wirkungsgradkennlinie und Drehzahl-Bewegungsgleichung; keine Stufenberechnung, keine Schwingungen, keine Wellenexzentrizität.',
@@ -81,8 +81,8 @@ const L: Record<string, Bilingual> = {
     en: 'Structure without a simulation model; dimensions based on Konvoi plants but simplified and not to scale in every detail.',
   },
   containment: {
-    de: 'Containment-Druck und -Temperatur werden erst in M6 (Kühlmittelverlust-Störfälle) bilanziert.',
-    en: 'Containment pressure and temperature are only balanced from M6 (loss-of-coolant accidents).',
+    de: 'Ein einziger Gasraum (Luft, Dampf, Wasserstoff nach Dalton) mit Sumpf und einer Wärmesenke für alle Strukturen (Kondensation nach Uchida). Keine Raumaufteilung, keine Schichtung, keine Wasserstoffverbrennung, keine Sprühung (in deutschen DWR nicht vorhanden). H₂ aus parabolischer Zirkon-Oxidation; Reaktionswärme und Kernschmelze nicht modelliert. Aktivität und Dosis sind qualitative Lernwerte.',
+    en: 'A single gas space (air, steam, hydrogen via Dalton) with sump and one heat sink for all structures (Uchida condensation). No compartments, no stratification, no hydrogen combustion, no spray (not present in German PWRs). H₂ from parabolic zirconium oxidation; reaction heat and core melt not modelled. Activity and dose are qualitative teaching values.',
   },
   pool: {
     de: 'Das Brennelementlagerbecken ist nur dargestellt; Nachzerfallswärme der gelagerten Elemente wird nicht simuliert.',

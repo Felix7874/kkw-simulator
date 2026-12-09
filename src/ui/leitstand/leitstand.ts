@@ -19,6 +19,7 @@ import { TurbinePage } from './pages/turbine';
 import { ElectricalPage } from './pages/electrical';
 import { TrendPage } from './pages/trends';
 import { AlarmsPage } from './pages/alarms';
+import { SafetyPage } from './pages/safety';
 
 /** Übersichtsbild: Fließbild der Gesamtanlage */
 class OverviewPage implements Page {
@@ -34,7 +35,7 @@ class OverviewPage implements Page {
   }
 }
 
-export const PAGE_IDS = ['overview', 'reactor', 'primary', 'feedwater', 'turbine', 'electrical', 'trends', 'alarms'] as const;
+export const PAGE_IDS = ['overview', 'reactor', 'primary', 'feedwater', 'turbine', 'electrical', 'safety', 'trends', 'alarms'] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 
 export interface LeitstandDeps {
@@ -88,6 +89,7 @@ export class Leitstand {
       new FeedwaterPage(ctx),
       new TurbinePage(ctx),
       new ElectricalPage(ctx),
+      new SafetyPage(ctx),
       new TrendPage(ctx),
       new AlarmsPage(ctx, deps.annun, deps.log),
     ];
@@ -157,7 +159,7 @@ export class Leitstand {
     if (e.key === 'Escape') {
       if (this.fp) this.closeFaceplate();
       else this.close();
-    } else if (/^F[1-8]$/.test(e.key)) {
+    } else if (/^F[1-9]$/.test(e.key)) {
       this.show(PAGE_IDS[Number(e.key.slice(1)) - 1]);
       e.preventDefault();
     } else if (e.code === 'KeyQ') this.deps.annun.acknowledge();
@@ -245,10 +247,26 @@ export class Leitstand {
     this.frame = f;
     if (!this.visible) return;
     const now = performance.now();
-    if (now - this.lastUpdate < 90) return;
+    if (now - this.lastUpdate < 90) {
+      // gedrosselt: den jeweils neuesten Frame nachträglich darstellen (sonst bleibt bei
+      // gebündelt eintreffenden Frames ein älterer Stand stehen)
+      if (!this.trailing)
+        this.trailing = window.setTimeout(
+          () => {
+            this.trailing = 0;
+            if (this.visible && this.frame) {
+              this.lastUpdate = performance.now();
+              this.render(this.frame, false);
+            }
+          },
+          90 - (now - this.lastUpdate),
+        );
+      return;
+    }
     this.lastUpdate = now;
     this.render(f, false);
   }
+  private trailing = 0;
 
   private render(f: SimFrame, _force: boolean): void {
     setText(this.clock, formatSimTime(f.time));

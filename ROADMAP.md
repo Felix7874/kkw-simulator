@@ -10,7 +10,7 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 | M3 | Simulationskern + Tests | IF97, Punktkinetik, Reaktivität, Xe/Sm, Nachzerfall, Brennstab, Primärkreis + Druckhalter, DE, Sekundärseite, Turbine/Generator, Regelungen (Grundstock), Worker mit Zeitraffer/Pause/Schritt/Replay, Vitest | ☑ |
 | M4 | Leitwarte & Bedienelemente | 2D-Leitstand mit Mimik, Instrumenten, Schaltern mit Schutzklappe, Annunciator mit Priorität/Quittierung/Blinken, Alarmliste, Schichtbuch, Bandschreiber; Steuerstäbe einzeln/Bank/Gruppe, Bor, Pumpen, Ventile, Turbine, Generator-Sync, Netzschalter, Diesel; 3D-Leitwarte mit Live-Bildschirmen | ☑ |
 | M5 | Visualisierungen | X-Ray (stufenlos), Schnittebenen X/Y/Z inkl. BE-Detail bis Brennstab, Explosionsansicht mit Hover-Labels, Ebenen-Manager, Heatmaps (BE, Leitungen), Strömungspartikel, Neutronenfluss radial/axial, Void, Xenon; Komponenten-Infopanel; Fokusfahrten, Touren, Foto-Modus; Tag/Nacht & Wetter; Kühlturm-Dampf, Wasser, Tscherenkow-Bloom | ☑ |
-| M6 | Sicherheitssysteme & Störfälle | RESA (alle Kriterien, Verriegelungen), STEW, Notkühlung, Frischdampf-Absperrung, Notstrom (Dieselstart, Lastaufschaltung), H₂-Rekombinatoren, Venting; Szenarien: Turbinenschnellschluss, Notstromfall, kleines/großes Leck, HKMP-Ausfall, DE-Heizrohrleck, Steuerstab-Fehlfahrt, Speisewasserverlust, Station Blackout – je mit Lernziel, Timeline, Auswertung | ☐ |
+| M6 | Sicherheitssysteme & Störfälle | RESA (alle Kriterien, Verriegelungen), STEW, Notkühlung, Frischdampf-Absperrung, Notstrom (Dieselstart, Lastaufschaltung), H₂-Rekombinatoren, Venting; Szenarien: Turbinenschnellschluss, Notstromfall, kleines/großes Leck, HKMP-Ausfall, DE-Heizrohrleck, Steuerstab-Fehlfahrt, Speisewasserverlust, Station Blackout – je mit Lernziel, Timeline, Auswertung | ☑ |
 | M7 | Geführter Modus, Bewertung, Speichern/Laden | Anfahren (kalt/heiß → kritisch → Sync → Volllast) mit Checkliste, Experten-Modus, Schwierigkeitsgrade, Score (Sicherheit/Effizienz/Stabilität), lokales Ranking, IndexedDB-Spielstände, Datei-Export/-Import | ☐ |
 | M8 | Polish, Performance, Sound, Barrierefreiheit, Deployment | Prozeduraler Sound, Tastaturbedienung/ARIA/Kontraste, Performance-Feinschliff, GitHub-Pages-Workflow (nicht ausgelöst), README | ☐ |
 
@@ -37,6 +37,27 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 - Touren „Rundflug“, „Weg der Energie“, „Sicherheitsbarrieren“; Foto-Modus mit PNG-Export.
 - Innenraumlicht auch im Sicherheitsbehälter (vorher überbelichtet).
 - Bewusst verschoben: Tag/Nacht & Wetter existierten bereits seit M1; Dosisleistung bleibt Zusatz-Feature.
+
+## Ergebnis M6 (Kurzfassung)
+
+- Simulationskern: Leck- und Heizrohrleck-Ausströmung (unterkühlt/kritisch, Gegendruck = SB-Druck mit
+  Rückströmung), Notkühlkriterien und -aktionen, 4 Druckspeicher, HD-/ND-Einspeisung, Flutbehälter →
+  Sumpfumschaltung, Nachkühlung, automatisches Teilabfahren 100 K/h, HKMP-Abschaltung bei geringer
+  Unterkühlung, Notspeisung mit eigenen Dieseln, mobile DE-Bespeisung, Diesel-Instandsetzung.
+- Sicherheitsbehälter: Luft/Dampf/H₂ in einem Knoten, Kondensation an den Strukturen, Zr-Oxidation je
+  Kernknoten, 60 Rekombinatoren, gefilterte Druckentlastung, Leckage, qualitative Aktivität und Dosis.
+- 10 Szenarien (Turbinenschnellschluss, Notstromfall, HKMP-Ausfall, Speisewasserverlust, Steuerstab-
+  Fehlfahrt, kleines Leck, klemmendes DH-Abblaseventil, Heizrohrleck, 2F-Bruch, Station Blackout) mit
+  Lernziel, typischem Ablauf, Handlungsschritten, Lauf-Anzeige und Auswertung (Kriterien + Zeitleiste aus dem
+  Schichtbuch); freie Starts und frei aufschaltbare Störungen. Taste `N`.
+- Leitstand-Bild „Notkühlung / SB“ (`F7`) mit Fließbild, 4 Strängen und allen neuen Bedienungen; 23 neue
+  Meldungen (Gruppe „Sicherheitsbehälter“), Meldetableau verteilt die Spalten jetzt adaptiv; Schreiber-Vorlage
+  „Sicherheit“ (SB-Druck, Hüllrohr, Leck, Einspeisung, RDB-Füllstand).
+- 3D: Dampfstrahl an der Bruchstelle (beachtet Schnittebenen), Venting-Schwade am Kamin, Notkühl-Strömung
+  aus den Simulationswerten.
+- 11 neue Tests (`tests/safety.test.ts`), alle Szenarien headless geprüft. Bekannte Grenze: Spitzen-
+  Hüllrohrtemperatur beim 2F-Bruch wird mangels Phasentrennung unterschätzt (dokumentiert in
+  `docs/SOURCES.md` 5c und im Infopanel).
 
 ## Zusatz-Features (nach M8, in dieser Reihenfolge)
 

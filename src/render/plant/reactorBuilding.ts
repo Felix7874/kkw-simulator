@@ -594,6 +594,10 @@ function buildLoopPiping(model: PlantModel, k: number): void {
   model.addFlow({ id: `hot${k}`, kind: 'hot', loop: k, curve: hot.curve, radius: PIPE_R });
   model.addFlow({ id: `cross${k}`, kind: 'cold', loop: k, curve: cross.curve, radius: PIPE_R });
   model.addFlow({ id: `cold${k}`, kind: 'cold', loop: k, curve: cold.curve, radius: PIPE_R });
+  // Leckstelle für den Dampfstrahl (M6): kalter Strang, ungefähr in der Mitte zwischen HKMP und RDB
+  const brk = new THREE.Object3D();
+  brk.position.copy(cold.curve.getPointAt(0.55));
+  model.fx[`break${k}`] = brk;
   // Kern-Strömungspfad (Downcomer abwärts, Kern aufwärts, Richtung Austrittsstutzen)
   const dIn = nozzleDir(k, false);
   const dOut = nozzleDir(k, true);

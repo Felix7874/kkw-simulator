@@ -154,11 +154,14 @@ Frischdampf 2.099 kg/s, F_Q 1,93, F_ΔH 1,52, AO −8 %, min. DNBR 3,46, max. Br
 2. **Thermohydraulik:** ein einheitlicher Systemdruck im Primärkreis (keine Druckverluste in der Druckbilanz),
    homogenes Gleichgewichts-Zweiphasenmodell (kein Schlupf, keine thermische Nichtgleichgewichtsphase),
    Druckhalter im thermodynamischen Gleichgewicht, ein mittlerer Kernkanal + rechnerischer Heißkanal.
-3. **Kernfreilegung** bei Kühlmittelverlust aus Inventarbilanz abgeleitet (kollabierter Füllstand), keine
-   Mehrdimensionalität, keine Reflutungsphänomene. Hüllrohrtemperaturen oberhalb ≈ 1.200 °C werden nur als
-   „Kernschaden“ gewertet, Kernschmelze wird nicht modelliert.
+3. **Kernfreilegung** bei Kühlmittelverlust ergibt sich aus dem homogenen Zweiphasenmodell (kein Schlupf, keine
+   Phasentrennung im Kern): der Kern „schäumt“ statt freizufallen, der RDB-Füllstand ist ein kollabierter
+   Füllstand aus der Inventarbilanz. Keine Mehrdimensionalität, keine Reflutungsphänomene (Quench-Front,
+   Wassermitriss). Hüllrohrtemperaturen oberhalb ≈ 1.200 °C werden als „Kernschaden“ gewertet; Kernschmelze und
+   Verlagerung werden nicht modelliert (Brennstofftemperatur auf den UO₂-Schmelzpunkt begrenzt). Details und
+   Folgen siehe Abschnitt 5c.
 4. **Leckausströmung:** unterkühlt nach Bernoulli, zweiphasig über eine vereinfachte kritische Ausströmung
-   (HEM-artige Näherung), nicht Moody/Henry-Fauske im Detail.
+   (HEM-artige Näherung), nicht Moody/Henry-Fauske im Detail (Werte in Abschnitt 5c).
 5. **Dampferzeuger:** je ein Gleichgewichtsknoten Sekundärseite, UA-Wärmeübergang aus Auslegungspunkt,
    Schwell-/Schrumpfeffekt als empirischer Zusatzterm.
 6. **Turbine/Generator:** Durchsatz ∝ Ventilhub × Druck, effektives Enthalpiegefälle, Verzögerungsglieder für
@@ -168,8 +171,9 @@ Frischdampf 2.099 kg/s, F_Q 1,93, F_ΔH 1,52, AO −8 %, min. DNBR 3,46, max. Br
    sind **Annahmen**. Bankbezeichnungen und Gruppeneinteilung der Steuerelemente sind fiktiv.
 8. **Elektrik:** Lastfluss nicht berechnet, nur Verfügbarkeitslogik der Schienen + Generatorleistung
    (Details siehe Abschnitt 5a).
-9. **Containment:** ein Knoten (Luft + Dampf, Dalton), Wärmesenken als Einknotenmodell.
-10. **Dosis:** Dosisleistung in Zonen als qualitative Skala (keine Strahlungstransportrechnung).
+9. **Containment:** ein Knoten (Luft + Dampf + H₂, Dalton), Wärmesenken als Einknotenmodell (Abschnitt 5c).
+10. **Aktivität und Dosis:** relative, qualitative Lernwerte (keine Nuklidbilanz, keine Strahlungstransport- oder
+    Ausbreitungsrechnung).
 11. **Kritische Wärmestromdichte:** W-3-Korrelation (SI nach Todreas/Kazimi), Eingangsgrößen auf ihren
     Gültigkeitsbereich begrenzt, bei kleinen Massenströmen mit √(G/1356) abgemindert – außerhalb des
     Gültigkeitsbereichs nur qualitativ.
@@ -248,6 +252,101 @@ KWU-Mosaiktafeln angelehnt; Stellungsmelder nach IEC 60073 für Schaltgeräte: r
 Der Aufbau (Tafelsegmente, Pulte, Schichtleiterplatz) ist eine freie Gestaltung, keine Nachbildung einer
 realen Warte.
 
+## 5c. Sicherheitssysteme und Störfälle (M6) – Annahmen
+
+Umsetzung: `src/sim/safety/breaks.ts`, `eccs.ts`, `containment.ts`, `src/sim/scenarios.ts`.
+Öffentlich belastbare Detaildaten der Konvoi-Sicherheitssysteme waren nicht auffindbar; die Werte sind
+**Größenordnungen für große KWU-DWR** und für die Lernziele gewählt.
+
+**Lecks und Ausströmung**
+
+| Größe | Wert | Status |
+|---|---|---|
+| Kleines Leck (Szenario) | 25 cm² im kalten Strang Loop 1 | A |
+| Großes Leck (2F-Bruch) | 0,88 m² = 2 × Querschnitt einer HKM-Leitung mit ≈ 750 mm Innendurchmesser | A |
+| Heizrohrleck (2F-Bruch eines Heizrohrs) | 2 × 3,0 cm² (Rohr-Innendurchmesser ≈ 19,6 mm) | A |
+| Ausflussbeiwert | 0,61 (scharfkantige Öffnung) | A |
+| unterkühlt | G = C_D·√(2ρΔp) | Lehrbuchform |
+| gesättigt (kritisch) | G = 16.000 kg/(m²·s)·(p/7 MPa)^0,6, Dampf G = 0,667·√(pρ), Mischung über Dampfgehalt; nach oben durch die unterkritische Ausströmung gegen den Gegendruck begrenzt | A (Größenordnung HEM-Grenzmassenstromdichte) |
+| Gegendruck | Druck im Sicherheitsbehälter; fällt der Primärdruck darunter, strömt Gas zurück (Primärkreis bleibt ≥ SB-Druck) | Modellannahme |
+| Abblasebehälter | Berstscheibe öffnet ⇒ Ausströmung des Druckhalter-Abblasestroms in den SB | A |
+
+**Not- und Nachkühlsystem** (4 Stränge, im Modell je Strang ein Druckspeicher, eine HD- und eine ND-Pumpe)
+
+| Größe | Wert | Status |
+|---|---|---|
+| Notkühlkriterien | p < 110 bar **und** DH-Füllstand < 20 %, **oder** p < 90 bar, **oder** SB-Druck > 30 mbar Ü | A (angelehnt an KWU-Konzept) |
+| Folgeaktionen | RESA, TUSA, Gebäudeabschluss, Start der Notstromdiesel, automatisches Teilabfahren der Sekundärseite mit 100 K/h, HKMP-Abschaltung bei Unterkühlung < 10 K | A |
+| Teilabfahren | Sollwert der FD-Abblase-/Umleitregelung = Sättigungsdruck einer mit 100 K/h sinkenden Temperatur, Ende bei 20 bar | A (Zielwert bewusst tief gewählt, damit ND-Einspeisung erreicht wird) |
+| Druckspeicher | real 8 (je Loop heiß- und kaltseitig) [OSTI-SBLOCA]; Modell 4 Stränge je 60 t Wasser, 30 m³ Gas, 25 bar, adiabat γ = 1,3, C_D·A = 0,02 m², Rückschlag: Einspeisung nur bei p_Speicher > p_RCS | Q~ (Anordnung) / A (Werte) |
+| HD-Sicherheitseinspeisung | 4 × 25 kg/s, linear bis Nullförderung bei 110 bar | A |
+| ND-Einspeisung/Nachkühlung | 4 × 220 kg/s, linear bis Nullförderung bei 10 bar | A |
+| Flutbehälter | 4 × 400 t, 2.200 ppm Bor, 30 °C [KWB-SB: vierfach redundant] | Q~ (Anzahl) / A (Werte) |
+| Sumpfumschaltung | wenn Flutbehälter < 5 %; Sumpfwasser über Nachkühler (Wirkungsgrad 0,6 gegen 30 °C) | A |
+| Einspeiseorte | kaltseitig in den Ringraum mit Durchströmung Ringraum → Kern → oberes Plenum, heißseitig ins obere Plenum | Modellannahme |
+| Notspeisesystem | eigene Notspeise-Diesel (unabhängig von den Notstromdieseln), Füllstandsführung über die DE-Schmalbereichsmessung | A |
+| Mobile DE-Bespeisung | 24 kg/s gesamt, sobald der DE-Druck < 12 bar ist | A |
+| Instandsetzung Notstromdiesel (Szenario) | frühestens 30 min nach dem Ausfall | D (didaktisch) |
+
+**Sicherheitsbehälter**
+
+| Größe | Wert | Status |
+|---|---|---|
+| Freies Volumen | 70.000 m³ (Stahlkugel ≈ 56 m Ø [BASE-C]) | Q~ (Kugel) / A (Volumen) |
+| Auslegungsdruck | 5,3 bar Ü (6,3 bar abs.) | A |
+| Wärmesenken | ein Knoten: 1,2·10⁷ kJ/K, 60.000 m²; Naturkonvektion 6 W/(m²·K), Kondensation nach Uchida h = 380·(m_Dampf/m_Luft)^0,7 W/(m²·K), begrenzt auf 1,5 kW/(m²·K); Abgabe an den Ringspalt 40 kW/K | Uchida (Literaturform, nicht im Original eingesehen) / A |
+| Kontrollrechnung | 100 t Sattdampf in den SB ⇒ ≈ 4,6 bar abs., ≈ 190 °C ohne Wärmesenken (Handrechnung, Test `safety.test.ts`) | geprüft |
+| Zirkon im Kern | 23 t; H₂-Ausbeute 4,03/91,2 kg H₂ je kg Zr | A |
+| Zr-Oxidation | parabolisch, k = 9,4·exp(−20.100 K/T) (Anteil²/s), je axialer Kernknoten ab 850 °C; E/R in der Größenordnung von Cathcart-Pawel (≈ 167 kJ/mol), Vorfaktor kalibriert auf ≈ 12 % Oxidation nach 600 s bei 1.200 °C | Q~ (E/R, aus der Literatur bekannt, nicht im Original eingesehen) / K |
+| Rekombinatoren | 60 Stück, je ≈ 5 kg/h H₂ bei 4 Vol.-%, Start ab 1 Vol.-%, linear in der Konzentration | A |
+| Untere Zündgrenze H₂ | 4 Vol.-% (Meldung, Bewertungskriterium); Verbrennung wird nicht simuliert | allgemein bekannt |
+| Gefilterte Druckentlastung | 12 kg/s bei Auslegungsdruck (∝ √Überdruck), Rückhaltung luftgetragener Aktivität Faktor 0,02 | A (qualitativ) |
+| Leckage | 0,25 Vol.-%/d bei Auslegungsdruck (∝ Überdruck) | A |
+| Aktivität | relative Größe: Eintrag ∝ Leckmasse/Primärkreismasse × Faktor (1 + 50·Hüllrohrschaden + 5.000·Kernschaden); Abbau mit τ = 6 h; Dosisleistung SB = 0,005 + 40·Aktivität mSv/h, Zaun = 10⁻⁴ + 2·Freisetzung mSv/h | D (qualitative Lernwerte, nicht für Strahlenschutzaussagen) |
+| UO₂-Schmelzpunkt | Brennstofftemperatur auf 2.850 °C begrenzt (keine Schmelz-/Verlagerungsmodellierung) | A |
+
+**Szenarien und Auswertung** (Start nach 20 s Vorlauf aus definiertem Ausgangszustand; deterministisch)
+
+| Kriterium | Grenze | Status |
+|---|---|---|
+| max. Hüllrohrtemperatur | ≤ 1.200 °C | A (übliches Akzeptanzkriterium für Kühlmittelverluststörfälle, hier didaktisch) |
+| min. DNBR | ≥ 1,3 | A |
+| max. Primärdruck | ≤ 175 bar (Auslegung [Patent-RDB]) | Q~ |
+| max. SB-Druck | ≤ 6,3 bar abs. | A |
+| max. H₂ | < 4 Vol.-% | s. o. |
+| Freisetzung | < 10⁻⁴ (relativ) | D |
+| FD-Sicherheitsventile | < 120 s offen | D |
+| Endzustand „stabil“ | Unterkühlung > 10 K, RDB-Füllstand > 90 %, Hüllrohr < 400 °C | D |
+| Wärmesenke (Station Blackout) | Hüllrohr < 400 °C, RDB-Füllstand > 80 % | D |
+
+Ergebnisse der Prüfläufe (headless, ohne Bedienhandlung):
+* **Kleines Leck 25 cm²:** Notkühlsignal nach ≈ 12 s über SB-Druck > 30 mbar, HD fördert ≈ 65–80 kg/s,
+  Teilabfahren ≈ 94 K/h, Hüllrohr bleibt im Bereich der Kühlmitteltemperatur.
+* **2F-Bruch:** Druckentlastung in ≈ 20 s, Druckspeicher unter 25 bar, ND unter 10 bar, Wiederauffüllung
+  ≈ 60 s, SB-Spitzendruck ≈ 4 bar abs.
+* **Heizrohrleck:** ≈ 42 kg/s, RESA nach ≈ 14 min über DH-Füllstand, Notkühlsignal kurz danach.
+* **Station Blackout** (inkl. Notspeise-Diesel): DE ausgedampft nach ≈ 2 h, Kernfreilegung nach ≈ 3,3 h,
+  Hüllrohr > 1.200 °C nach ≈ 4 h, H₂ ≈ 11 Vol.-% ohne Gegenmaßnahmen (mobile Bespeisung verhindert das).
+* **Speisewasserverlust:** RESA nach ≈ 27 s, Notspeisung hält ≈ 55 % DE-Füllstand.
+* **Klemmendes DH-Abblaseventil:** DH-Füllstand steigt auf 100 %, obwohl Kühlmittel verloren geht
+  (TMI-artige Fehlanzeige), Berstscheibe des Abblasebehälters öffnet, Notkühlsignal.
+* **Steuerstab-Fehlfahrt beim Anfahren:** RESA nach ≈ 15 s über kurze Periode.
+
+**Modellgrenzen (M6) – bewusst nicht abgebildet**
+1. Kein Schlupf, keine Phasentrennung: beim 2F-Bruch wird die Spitzen-Hüllrohrtemperatur deutlich
+   **unterschätzt** (Modell ≈ 300 °C; Auslegungsrechnungen realer Anlagen ergeben mehrere hundert Grad mehr),
+   weil der Kern während der Druckentlastung als Gemisch gekühlt bleibt und keine Siedekrise im Blowdown,
+   keine Wiederauffüllphase und keine Quench-Front simuliert werden.
+2. Keine Loop-Seal-Effekte, kein Reflux-Kondensationsbetrieb im Detail, keine Gegenstrombegrenzung (CCFL).
+3. Keine HKMP-Dichtungsleckage im Station Blackout.
+4. Keine Reaktionswärme der Zr-Oxidation, keine Hüllrohrverformung/-berstung, keine Spaltproduktfreisetzung
+   im Detail.
+5. Keine Wasserstoffverbrennung oder -verteilung (ein Gasraum), keine Schichtung im SB.
+6. Keine Kernschmelze, keine Verlagerung, keine RDB-Versagensmodelle.
+7. Keine Sprühung (in deutschen DWR nicht vorhanden – korrekt so), keine Sumpfsieb-Verstopfung.
+8. Zielwert des Teilabfahrens (20 bar) ist eine Annahme; die reale Fahrweise ist anlagenspezifisch.
+9. Aktivität und Dosis sind rein qualitative Lernwerte.
+
 ## 5b. Visualisierung (M5) – Annahmen
 
 | Größe | Wert / Vorgehen | Status |
@@ -263,6 +362,9 @@ realen Warte.
 | Drehbewegungen | Turbinenwelle 0,8 U/s bei 1.500 min⁻¹, HKMP-Laufrad 1,2 U/s bei Nenndrehzahl (verlangsamt gegen Stroboskop-Effekt) | D |
 | Kühlturm-Schwade | Menge ∝ (thermische − elektrische Leistung); Wetter/Luftfeuchte ohne Einfluss | D |
 | Tscherenkow-Leuchten | Helligkeit ∝ √(thermische Leistung) einschließlich Nachzerfallswärme; künstlerische Darstellung (im geschlossenen RDB real nicht sichtbar) | D |
+| Leckstrahl (3D) | Dampfstrahl an der Bruchstelle im kalten Strang Loop 1, Stärke ∝ √(Leckmassenstrom); nur mit Röntgen/Schnitt sichtbar | D |
+| Venting-Schwade (3D) | am Fortluftkamin, Menge ∝ Venting-Massenstrom | D |
+| Notkühl-Strömung (3D) | Partikel in den Einspeiseleitungen ∝ Pumpen- und Druckspeicher-Einspeisung | D |
 
 ## 6. Lizenzen
 
