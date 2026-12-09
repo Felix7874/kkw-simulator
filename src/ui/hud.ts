@@ -1,4 +1,4 @@
-import { h, setText, setClass } from './dom';
+import { h, setText, setClass, modalOpen } from './dom';
 import { t, fmt, applyI18n } from '../app/i18n';
 import { settings } from '../app/settings';
 import type { SimFrame } from '../sim/frame';
@@ -95,7 +95,7 @@ export class Hud {
     parent.append(this.root, this.disclaimer, this.fpsEl, this.camHint, this.alarmStrip, this.tourCaption);
 
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || modalOpen()) return;
       if (e.code === 'KeyP' && !document.body.classList.contains('photo-mode')) this.setPaused(!this.paused);
     });
   }

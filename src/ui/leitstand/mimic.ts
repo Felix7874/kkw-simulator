@@ -21,7 +21,7 @@ export class Mimic {
   private flowSpeed = new Map<string, number>();
 
   constructor(private onPick: (id: string, anchor: DOMRect) => void) {
-    const s = svg('svg', { viewBox: '0 0 1200 640', class: 'mimic', role: 'img' });
+    const s = svg('svg', { viewBox: '0 0 1200 640', class: 'mimic', role: 'group', 'aria-label': t('ls.mimicLabel') });
     this.el = s;
     s.addEventListener('click', (e) => {
       const g = (e.target as Element).closest('[data-fp]');

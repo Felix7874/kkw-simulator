@@ -16,6 +16,8 @@ export interface Settings {
   autoTimeOfDay: boolean; // Tageszeit folgt Simulationszeit
   weather: Weather;
   sound: boolean;
+  /** Umgebungsgeräusche der Anlage (nur mit eingeschaltetem Ton) */
+  ambience: boolean;
   volume: number; // 0..1
   showFps: boolean;
   reducedMotion: boolean;
@@ -32,6 +34,7 @@ const DEFAULTS: Settings = {
   autoTimeOfDay: false,
   weather: 'clear',
   sound: false,
+  ambience: true,
   volume: 0.6,
   showFps: true,
   reducedMotion: false,
@@ -56,6 +59,11 @@ class SettingsStore extends Emitter<{ change: { key: keyof Settings; settings: S
     this.data = { ...DEFAULTS, ...loaded };
     if (!loaded.lang && typeof navigator !== 'undefined' && !navigator.language.startsWith('de')) {
       this.data.lang = 'en';
+    }
+    // Systemeinstellungen „Bewegung reduzieren“ / „Mehr Kontrast“ als Vorgabe übernehmen (bis der Nutzer selbst wählt)
+    if (typeof matchMedia === 'function') {
+      if (loaded.reducedMotion === undefined && matchMedia('(prefers-reduced-motion: reduce)').matches) this.data.reducedMotion = true;
+      if (loaded.highContrast === undefined && matchMedia('(prefers-contrast: more)').matches) this.data.highContrast = true;
     }
   }
 

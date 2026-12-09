@@ -1,4 +1,5 @@
 /** Kleine DOM-Helfer (kein Framework). */
+import { t } from '../app/i18n';
 
 type Attrs = Record<string, string | number | boolean | EventListener | Partial<CSSStyleDeclaration> | undefined | null>;
 type Child = Node | string | number | null | undefined | false | Child[];
@@ -49,7 +50,8 @@ export function toast(msg: string, kind: 'info' | 'warn' | 'alarm' | 'ok' = 'inf
     toastHost = h('div', { class: 'toast-host', role: 'status', 'aria-live': 'polite' });
     document.getElementById('ui-root')!.append(toastHost);
   }
-  const el = h('div', { class: `toast toast-${kind}` }, msg);
+  // Alarme werden sofort vorgelesen (role=alert), alles andere höflich über die Live-Region
+  const el = h('div', { class: `toast toast-${kind}`, role: kind === 'alarm' ? 'alert' : null }, msg);
   toastHost.append(el);
   requestAnimationFrame(() => el.classList.add('show'));
   setTimeout(() => {
@@ -58,28 +60,72 @@ export function toast(msg: string, kind: 'info' | 'warn' | 'alarm' | 'ok' = 'inf
   }, ms);
 }
 
-/** Modal-Dialog; gibt Schließen-Funktion zurück. */
+/** Offene Dialoge (oberster zuletzt) – nur der oberste reagiert auf Escape und hält den Fokus */
+const modalStack: { overlay: HTMLElement; close: () => void }[] = [];
+
+/** Ist gerade ein Dialog offen? (Tastenkürzel der Szene sollen dann nicht auslösen) */
+export function modalOpen(): boolean {
+  return modalStack.length > 0;
+}
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function onModalKey(e: KeyboardEvent): void {
+  const top = modalStack[modalStack.length - 1];
+  if (!top) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    top.close();
+  } else if (e.key === 'Tab') {
+    // Fokusfalle: Tab/Umschalt+Tab bleiben im Dialog
+    const items = [...top.overlay.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (!top.overlay.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && active === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+}
+
+/** Modal-Dialog; gibt Schließen-Funktion zurück. Fokus geht beim Schließen an das vorher fokussierte Element zurück. */
 export function modal(title: string, body: HTMLElement, opts: { wide?: boolean; onClose?: () => void; className?: string } = {}): () => void {
+  const prevFocus = document.activeElement as HTMLElement | null;
+  let closed = false;
   const close = (): void => {
+    if (closed) return;
+    closed = true;
     overlay.remove();
-    document.removeEventListener('keydown', onKey);
+    const i = modalStack.findIndex((m) => m.overlay === overlay);
+    if (i >= 0) modalStack.splice(i, 1);
+    if (!modalStack.length) document.removeEventListener('keydown', onModalKey, true);
     opts.onClose?.();
+    if (prevFocus?.isConnected) prevFocus.focus();
   };
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
-  };
+  const titleId = `modal-title-${modalStack.length}-${Date.now().toString(36)}`;
   const overlay = h(
     'div',
     { class: 'modal-overlay', onclick: (e: Event) => e.target === overlay && close() },
     h(
       'div',
-      { class: `modal ${opts.wide ? 'modal-wide' : ''} ${opts.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'close', onclick: close }, '✕')),
-      h('div', { class: 'modal-body' }, body),
+      { class: `modal ${opts.wide ? 'modal-wide' : ''} ${opts.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+      h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title), h('button', { class: 'icon-btn', 'aria-label': t('ui.close'), title: t('ui.close'), onclick: close }, '✕')),
+      // tabindex: der (ggf. scrollbare) Inhalt ist auch ohne eigene Bedienelemente per Tastatur scrollbar
+      h('div', { class: 'modal-body', tabindex: 0 }, body),
     ),
   );
   document.getElementById('ui-root')!.append(overlay);
-  document.addEventListener('keydown', onKey);
+  if (!modalStack.length) document.addEventListener('keydown', onModalKey, true);
+  modalStack.push({ overlay, close });
   (overlay.querySelector('button') as HTMLButtonElement | null)?.focus();
   return close;
 }

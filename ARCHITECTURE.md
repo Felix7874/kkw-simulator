@@ -91,8 +91,12 @@ src/
 │   └── scenarioPanel.ts    Übungen & Störfälle: Modus/Schwierigkeit, geführte Übungen, Szenarien, Lauf-Anzeige
 │                           mit Checkliste und Live-Bewertung, Auswertung mit Score und lokaler Rangliste
 │   └── savePanel.ts        Spielstände: speichern, laden, löschen, Datei-Export/-Import
-└── audio/                  Prozedurales Sound-Design (horn.ts: Meldehupe per WebAudio)
+│   └── helpPanel.ts        Hilfe (Taste `H`/`?`): erste Schritte, Tastenkürzel, Barrierefreiheit
+└── audio/                  Prozedurales Sound-Design per WebAudio, keine Audiodateien:
+                            audio.ts (gemeinsamer Kontext, Start erst nach Nutzergeste, rosa Rauschen),
+                            horn.ts (Meldehupe), ambience.ts (ortsabhängige Umgebungsgeräusche)
 tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
+.github/workflows/          ci.yml (Typen, Tests, Build bei Push/PR), deploy-pages.yml (GitHub Pages, nur manuell)
 ```
 
 ## 4. Datenfluss
@@ -219,6 +223,20 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
   Störungsbeginn; Auswertung mit Kriterien (Hüllrohrtemperatur, DNBR, Drücke, H₂, Freisetzung, …) und
   Zeitleiste aus dem Schichtbuch. Zusätzlich freie Starts (Volllast/50 %/Nulllast) und frei aufschaltbare
   Störungen.
+* **Hilfe** (`?` in der Kopfzeile, Taste `H`): erste Schritte, alle Tastenkürzel, Hinweise zur Barrierefreiheit.
+* **Sound** (Einstellungen → Sound, standardmäßig aus): Meldehupe und Umgebungsgeräusche. Jede Quelle hat
+  einen Ort im Lageplan (Maschinenhaus, Trafo, Abblaseschalldämpfer, Kühlturm, Diesel, HKMP im
+  Sicherheitsbehälter); Pegel aus dem Anlagenzustand, Abstandsdämpfung r₀/r und Gebäudedämmung je
+  Hörort (Warte, Sicherheitsbehälter, Maschinenhaus, draußen). Tonhöhen folgen Turbinendrehzahl bzw.
+  Netzfrequenz (hörbares Auslaufen nach TUSA). Der Klanggraph wird beim Ausschalten abgebaut.
+* **Barrierefreiheit**: alle Funktionen per Tastatur (Tastatur-Orbit mit Pfeiltasten/±, Leitstand `F1`–`F9`,
+  Tab-Reihenfolge), Dialoge mit Fokusfalle, `Esc` schließt nur den obersten Dialog, Fokus kehrt zurück;
+  Szenen-Tastenkürzel ruhen, solange ein Dialog offen ist. ARIA-Rollen/-Beschriftungen (Landmark `main`,
+  Werkzeugleiste mit `aria-pressed`, Live-Regionen für Meldungen, Alarme als `role=alert`), sichtbarer Fokus
+  auch auf der 3D-Fläche, Kontrast ≥ 4,5 : 1 (geprüft mit axe-core, 0 Verstöße in Hauptansicht, Hilfe,
+  Spielständen, Übungen und Leitstand), Hochkontrast-Modus, „Reduzierte Bewegung“ (keine Blink-/
+  Gleitanimationen, Kamerafahrten springen). Systemeinstellungen `prefers-reduced-motion`/
+  `prefers-contrast` werden beim ersten Start übernommen; Zoomen der Seite ist erlaubt.
 * **3D-Leitwarte**: 9 Tafelsegmente mit Live-Meldetableau, Fließbild-Ausschnitten (Stellungsmelder rot =
   EIN/AUF, grün = AUS/ZU), Rundinstrumenten und Linienschreibern sowie 13 Live-Bildschirme. Gezeichnet
   wird nur, solange die Kamera in der Warte ist (Tafeln/Bildschirme gestaffelt ≈ 1 Hz, Tableau nur bei
@@ -228,7 +246,7 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
 
 ## 8. Persistenz
 
-* `localStorage`: Einstellungen (`kkw-sim.settings.v1`, inkl. Übungsmodus/Schwierigkeit), Rangliste
+* `localStorage`: Einstellungen (`kkw-sim.settings.v1`, inkl. Übungsmodus/Schwierigkeit, Ton/Umgebung), Rangliste
   (`kkw-sim.ranking.v1`, beste 20 je Übung), Spielername.
 * `IndexedDB` (`kkw-sim`, Stores `meta` und `data`): Spielstände = `PlantState` + Metadaten + Schichtbuch.
   Eine Verbindung wird wiederverwendet; Listenabfragen verwerfen verspätete ältere Ergebnisse.
@@ -249,3 +267,16 @@ kleines/großes Leck, Heizrohrleck, Station Blackout, Speisewasserverlust, Steue
 Turbinenschnellschluss, Determinismus der Szenarien; M7 (session.test.ts, savegames.test.ts): Folgesteuerung,
 Ausfahrsperre ohne RESA, geführtes Anfahren bis Volllast mit Zusatzstörung, Score-Formeln, Neustart der
 Checkliste nach RESA, verlustfreie JSON-Rundreise mit identischem Weiterlauf, Abweisen manipulierter Dateien.
+M8 (ambience.test.ts): Pegellogik der Umgebungsgeräusche (Abstands-/Gebäudedämpfung, Turbosatz nur bei
+Drehzahl, Abblaseventile, Regen nur draußen). Browser-Selbsttests (Playwright, außerhalb des Repos):
+Audio-Graph nach Nutzergeste, Pegel je Hörort, Ein/Aus per Tastatur; axe-core-Prüfung, Fokusfalle,
+Tastatur-Orbit.
+
+## 10. Build & Deployment
+
+* `npm run build` → `dist/` (statisch, relative Pfade). Three.js liegt in einem eigenen Chunk (`three-*.js`),
+  der zwischen Versionen der Seite im Browser-Cache bleibt.
+* `.github/workflows/ci.yml`: bei jedem Push/PR Typprüfung, Tests, Build – veröffentlicht nichts.
+* `.github/workflows/deploy-pages.yml`: GitHub Pages, **nur** per „Run workflow“ (workflow_dispatch).
+* Cloudflare Pages: Build-Befehl `npm run build`, Ausgabeordner `dist` (siehe README); `public/_headers`
+  setzt lange Cache-Zeiten für die gehashten Dateien unter `/assets/`.

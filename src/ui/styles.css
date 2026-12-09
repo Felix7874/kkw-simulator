@@ -31,6 +31,18 @@ body.high-contrast {
 * {
   box-sizing: border-box;
 }
+/* nur für Screenreader sichtbar */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 html,
 body {
   margin: 0;
@@ -54,6 +66,10 @@ body {
   display: block;
   outline: none;
   touch-action: none;
+}
+#viewport:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -3px;
 }
 #labels-layer {
   position: absolute;
@@ -300,7 +316,8 @@ button {
   gap: 4px;
 }
 .toolbar button {
-  width: 92px;
+  min-width: 92px;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -392,6 +409,15 @@ button {
   flex: 1.3;
   accent-color: var(--accent);
 }
+.row select {
+  max-width: 62%;
+  text-overflow: ellipsis;
+}
+.set-hint {
+  color: var(--text-dim);
+  font-size: 11px;
+  margin: -2px 0 6px;
+}
 .section-title {
   font-size: 10px;
   text-transform: uppercase;
@@ -446,6 +472,10 @@ button {
   background: #cfd8e0;
   border-radius: 50%;
   transition: 0.2s;
+}
+.switch input:focus-visible + span {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
 }
 .switch input:checked + span {
   background: var(--accent);
@@ -775,6 +805,14 @@ body.photo-mode #labels-layer {
   .alarm-strip .a.blink {
     animation: none;
   }
+}
+/* Einstellung „Reduzierte Bewegung“: keine Blink-/Gleitanimationen (Zustände bleiben als Farbe sichtbar) */
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }
 
 /* 3D-Warte: Hinweis beim Anvisieren einer Tafel, Fadenkreuz im Rundgang */
@@ -1328,4 +1366,58 @@ body.photo-mode #labels-layer {
   .sv-btns {
     text-align: left;
   }
+}
+
+/* ---------- Hilfe (M8) ---------- */
+.help h3 {
+  font-size: 13px;
+  margin: 16px 0 6px;
+  color: var(--accent);
+}
+.help ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+.help-disclaimer {
+  color: var(--accent-2);
+  margin: 0 0 4px;
+}
+.help-keys {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+}
+.help-keys caption {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  padding: 4px 0;
+}
+.help-keys th,
+.help-keys td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  font-weight: normal;
+}
+.help-keys th {
+  width: 34%;
+  white-space: nowrap;
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: #1b2633;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--text);
+}
+body.high-contrast kbd {
+  background: #000;
 }

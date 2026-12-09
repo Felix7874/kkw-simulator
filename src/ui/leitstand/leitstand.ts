@@ -1,5 +1,5 @@
 import './leitstand.css';
-import { h, setText, setClass } from '../dom';
+import { h, setText, setClass, modalOpen } from '../dom';
 import { t, fmt, applyI18n } from '../../app/i18n';
 import type { SimFrame } from '../../sim/frame';
 import type { Command } from '../../sim/commands';
@@ -149,7 +149,7 @@ export class Leitstand {
 
   private onKey(e: KeyboardEvent): void {
     const tgt = e.target as HTMLElement;
-    if (tgt?.closest?.('input, textarea, select')) return;
+    if (tgt?.closest?.('input, textarea, select') || modalOpen()) return;
     if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       this.toggle();
       e.preventDefault();

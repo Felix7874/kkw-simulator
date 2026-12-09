@@ -2,18 +2,19 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Interaktiver 3D-Kernkraftwerk-Simulator (fiktiver Druckwasserreaktor) – vereinfachte Bildungssimulation" />
     <meta name="theme-color" content="#0b1016" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b1016'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ffcc33'/%3E%3Cpath d='M32 32 L32 4 A28 28 0 0 1 56.2 18 Z M32 32 L56.2 46 A28 28 0 0 1 7.8 46 Z' fill='%23ffcc33' opacity='0'/%3E%3Cg fill='%23ffcc33'%3E%3Cpath d='M32 26 L24 12 A22 22 0 0 1 40 12 Z'/%3E%3Cpath d='M37.2 35 L53.2 35 A22 22 0 0 1 45.2 48.9 Z'/%3E%3Cpath d='M26.8 35 L18.8 48.9 A22 22 0 0 1 10.8 35 Z'/%3E%3C/g%3E%3C/svg%3E" />
     <title>KKW-Simulator – Druckwasserreaktor (Bildungssimulation)</title>
   </head>
   <body>
-    <div id="app">
-      <canvas id="viewport" tabindex="0" aria-label="3D-Ansicht der Anlage"></canvas>
+    <main id="app">
+      <canvas id="viewport" tabindex="0" aria-label="3D-Ansicht der Anlage" aria-describedby="viewport-desc"></canvas>
+      <p id="viewport-desc" class="sr-only"></p>
       <div id="labels-layer"></div>
       <div id="ui-root"></div>
-    </div>
+    </main>
     <noscript>Dieser Simulator benötigt JavaScript und WebGL2.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

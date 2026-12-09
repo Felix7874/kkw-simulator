@@ -1,0 +1,33 @@
+# Prüfung bei jedem Push / Pull Request: Typen, Tests, Produktions-Build.
+# Veröffentlicht NICHTS – das Deployment ist ein eigener, nur manuell startbarer Workflow (deploy-pages.yml).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typprüfung
+        run: npm run typecheck
+      - name: Tests (Simulationskern, Szenarien, Spielstände, Sound-Pegel)
+        run: npm test
+      - name: Produktions-Build
+        run: npm run build

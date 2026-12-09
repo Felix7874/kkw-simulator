@@ -8,6 +8,14 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 2000,
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // Three.js als eigener Chunk: ändert sich zwischen Versionen der Seite selten und bleibt im Browser-Cache
+        codeSplitting: {
+          groups: [{ name: 'three', test: /node_modules[\\/]three/ }],
+        },
+      },
+    },
   },
   worker: {
     format: 'es',

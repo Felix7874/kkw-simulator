@@ -12,7 +12,7 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 | M5 | Visualisierungen | X-Ray (stufenlos), Schnittebenen X/Y/Z inkl. BE-Detail bis Brennstab, Explosionsansicht mit Hover-Labels, Ebenen-Manager, Heatmaps (BE, Leitungen), Strömungspartikel, Neutronenfluss radial/axial, Void, Xenon; Komponenten-Infopanel; Fokusfahrten, Touren, Foto-Modus; Tag/Nacht & Wetter; Kühlturm-Dampf, Wasser, Tscherenkow-Bloom | ☑ |
 | M6 | Sicherheitssysteme & Störfälle | RESA (alle Kriterien, Verriegelungen), STEW, Notkühlung, Frischdampf-Absperrung, Notstrom (Dieselstart, Lastaufschaltung), H₂-Rekombinatoren, Venting; Szenarien: Turbinenschnellschluss, Notstromfall, kleines/großes Leck, HKMP-Ausfall, DE-Heizrohrleck, Steuerstab-Fehlfahrt, Speisewasserverlust, Station Blackout – je mit Lernziel, Timeline, Auswertung | ☑ |
 | M7 | Geführter Modus, Bewertung, Speichern/Laden | Anfahren (heiß unterkritisch → kritisch → Sync → Volllast) mit Checkliste, Experten-Modus, Schwierigkeitsgrade, Score (Sicherheit/Effizienz/Stabilität), lokales Ranking, IndexedDB-Spielstände, Datei-Export/-Import | ☑ |
-| M8 | Polish, Performance, Sound, Barrierefreiheit, Deployment | Prozeduraler Sound, Tastaturbedienung/ARIA/Kontraste, Performance-Feinschliff, GitHub-Pages-Workflow (nicht ausgelöst), README | ☐ |
+| M8 | Polish, Performance, Sound, Barrierefreiheit, Deployment | Prozeduraler Sound, Tastaturbedienung/ARIA/Kontraste, Performance-Feinschliff, GitHub-Pages-Workflow (nicht ausgelöst), README | ☑ |
 
 ## Ergebnis M4 (Kurzfassung)
 
@@ -79,6 +79,28 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
   headless; Browser-Test von Speichern → Export → Import → Laden. Hinweis: IndexedDB ist in der
   Test-Sandbox sehr langsam (≈ 2 s je Schreibvorgang auch auf leerer Seite); die Oberfläche zeigt daher
   „Speichere …/Lade …“ an.
+
+## Ergebnis M8 (Kurzfassung)
+
+- Sound: gemeinsamer WebAudio-Kontext (startet erst nach der ersten Nutzeraktion, keine Autoplay-Warnung),
+  Meldehupe plus ortsabhängige Umgebungsgeräusche – Transformator (100 Hz), Turbosatz (Drehzahl-abhängige
+  Tonhöhe, hörbares Auslaufen), Abblase-/Sicherheitsventile, Kühlturm, Diesel, HKMP und Leckstrahl im
+  Sicherheitsbehälter, Lüftung, Wind/Regen. Abstandsdämpfung und Gebäudedämmung je Hörort; eigener Schalter
+  „Umgebungsgeräusche“, Klanggraph wird beim Ausschalten abgebaut. Pegellogik als reine Funktion getestet.
+- Barrierefreiheit: Hilfe-Dialog (`H`/`?`) mit allen Tastenkürzeln, Tastatur-Orbit, Dialoge mit Fokusfalle
+  und Fokus-Rückgabe, `Esc` nur für den obersten Dialog, Szenen-Kürzel ruhen hinter Dialogen; Landmark,
+  ARIA-Beschriftungen (auch übersetzt), `aria-pressed`, Alarme als `role=alert`, sichtbarer Fokus auf der
+  3D-Fläche, Kontrast der unbeleuchteten Meldefenster auf ≥ 4,5 : 1 angehoben. axe-core: 0 Verstöße in
+  Hauptansicht, Hilfe, Spielständen, Übungen und allen Leitstand-Bildern (DE und EN). „Reduzierte Bewegung“
+  wirkt jetzt tatsächlich (war vorher nur als Einstellung vorhanden): keine Blink-/Gleitanimationen,
+  Kamerafahrten springen; System-Vorgaben werden beim ersten Start übernommen; Seitenzoom erlaubt.
+- Feinschliff: Werkzeugleiste ohne Zeilenumbruch im Englischen, übersetzte Tooltips, Schwierigkeitsauswahl
+  mit Beschreibung statt überlanger Optionen, „Panels“ statt „Control“.
+- Performance: Three.js als eigener Chunk (≈ 170 kB gzip, bleibt zwischen Versionen im Cache), App-Code
+  ≈ 166 kB gzip; Cache-Header für Cloudflare (`public/_headers`).
+- Deployment: `ci.yml` (Typen, Tests, Build bei Push/PR) und `deploy-pages.yml` (GitHub Pages, **nur manuell**);
+  Anleitung für GitHub Pages und Cloudflare Pages in der README. Nichts wurde veröffentlicht.
+- Doku: deutsche `README.md`, `docs/LICENSES.md`, `LICENSE` (MIT), Abschnitt 5e (Klang) in `docs/SOURCES.md`.
 
 ## Zusatz-Features (nach M8, in dieser Reihenfolge)
 

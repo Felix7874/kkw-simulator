@@ -69,6 +69,17 @@ export const STRINGS = {
   'set.diff.hardcore.d': ['zwei Zusatzstörungen, enge Toleranzen, ×1,5', 'two extra malfunctions, tight tolerances, ×1.5'],
   'set.sound': ['Sound', 'Sound'],
   'set.volume': ['Lautstärke', 'Volume'],
+  'set.ambience': ['Umgebungsgeräusche (Turbine, Dampf, Kühlturm …)', 'Ambient sound (turbine, steam, cooling tower …)'],
+  'set.a11y': ['Barrierefreiheit', 'Accessibility'],
+  'ui.close': ['Schließen', 'Close'],
+  'ui.tools': ['Werkzeuge', 'Tools'],
+  'ls.mimicLabel': ['Fließbild der Anlage (Bauteile anklickbar)', 'Plant flow diagram (components clickable)'],
+  'ui.canvas': ['3D-Ansicht der Anlage', '3D view of the plant'],
+  'ui.canvasDesc': [
+    'Pfeiltasten drehen die Ansicht, Plus/Minus zoomt. L öffnet die Bedienbilder (Leitstand) mit allen Messwerten, H die Hilfe mit allen Tastenkürzeln.',
+    'Arrow keys rotate the view, plus/minus zooms. L opens the control panels with all readings, H opens help with all keyboard shortcuts.',
+  ],
+  'ui.ctrlS': ['Strg+S', 'Ctrl+S'],
   'set.fps': ['FPS anzeigen', 'Show FPS'],
   'set.time': ['Tageszeit', 'Time of day'],
   'set.autotime': ['Tageszeit folgt Simulation', 'Time of day follows simulation'],
@@ -321,8 +332,8 @@ export const STRINGS = {
   'ev.elec.gridBack': ['380-kV-Netz wieder verfügbar', '380 kV grid restored'],
 
   // Leitstand – allgemein
-  'ls.title': ['Leitstand (2D)', 'Control room (2D)'],
-  'ls.short': ['Leitstand', 'Control'],
+  'ls.title': ['Leitstand (2D)', 'Control panels (2D)'],
+  'ls.short': ['Leitstand', 'Panels'],
   'ls.close': ['Schließen', 'Close'],
   'ls.annunciator': ['Meldetableau', 'Annunciator'],
   'ls.page.overview': ['Übersicht', 'Overview'],

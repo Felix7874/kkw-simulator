@@ -141,7 +141,8 @@
   overflow: hidden;
   padding: 2px 3px;
   background: #262d34;
-  color: #56616c;
+  /* unbeleuchtet: gedämpft, aber lesbar (Kontrast ≥ 4,5 : 1) */
+  color: #8b97a3;
   border: 1px solid #303943;
   border-radius: 2px;
   display: flex;

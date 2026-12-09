@@ -52,6 +52,8 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
   sensitivity = 1;
   /** Zusätzliche Begrenzung für Orbit (nicht unter Gelände) */
   minHeight = 0.6;
+  /** Bewegung reduzieren: Kamerafahrten springen ohne Flug ans Ziel */
+  reducedMotion = false;
 
   constructor(
     private engine: Engine,
@@ -71,7 +73,8 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
 
     window.addEventListener('keydown', (e) => {
       if (!this.inputEnabled) return;
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      // keine Kamerasteuerung beim Tippen oder in offenen Dialogen
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select, [role="dialog"]')) return;
       this.keys.add(e.code);
       if (e.code === 'Space' && this.mode === 'walk' && this.onGround) {
         this.velY = 4.2;
@@ -195,8 +198,8 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
       toPos: pos.clone(),
       toTarget: target.clone(),
       t: 0,
-      dur: Math.max(0.3, dur),
-      arc: Math.min(60, d * 0.15),
+      dur: this.reducedMotion ? 0.01 : Math.max(0.3, dur),
+      arc: this.reducedMotion ? 0 : Math.min(60, d * 0.15),
       done,
     };
   }
@@ -269,6 +272,7 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
         }
       }
     } else if (this.mode === 'orbit') {
+      this.orbitKeys(dt);
       this.orbit.update();
       if (cam.position.y < this.minHeight) cam.position.y = this.minHeight;
     } else if (this.mode === 'fly') {
@@ -277,6 +281,27 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
       this.updateWalk(dt);
     }
     this.engine.shadowFocus.copy(this.mode === 'orbit' ? this.orbit.target : cam.position);
+  }
+
+  /**
+   * Tastatur-Orbit (Barrierefreiheit): Pfeiltasten drehen um das Ziel (≈ 60 °/s), +/− bzw. Bild↑/↓ zoomen.
+   * WASD bleibt bewusst unbelegt, damit Strg+S u. Ä. die Ansicht nicht verstellen.
+   */
+  private orbitKeys(dt: number): void {
+    const k = this.keys;
+    const az = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
+    const po = (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0);
+    const zm = (k.has('Minus') || k.has('NumpadSubtract') || k.has('PageDown') ? 1 : 0) - (k.has('Equal') || k.has('BracketRight') || k.has('NumpadAdd') || k.has('PageUp') ? 1 : 0);
+    if (!az && !po && !zm) return;
+    const cam = this.engine.camera;
+    const tgt = this.orbit.target;
+    const sph = new THREE.Spherical().setFromVector3(cam.position.clone().sub(tgt));
+    const rate = (Math.PI / 3) * dt;
+    sph.theta += az * rate;
+    sph.phi = THREE.MathUtils.clamp(sph.phi + po * rate, 0.05, this.orbit.maxPolarAngle);
+    sph.radius = THREE.MathUtils.clamp(sph.radius * Math.exp(zm * 1.2 * dt), this.orbit.minDistance, this.orbit.maxDistance);
+    cam.position.copy(tgt).add(new THREE.Vector3().setFromSpherical(sph));
+    cam.lookAt(tgt);
   }
 
   private moveInput(): THREE.Vector3 {

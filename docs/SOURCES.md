@@ -416,6 +416,29 @@ Simulation läuft danach identisch weiter. Nicht gespeichert: Schreiber-Verlauf 
 4. Turbinen-Anwärmen, Wellenexzentrizität, Dehnungsdifferenzen und Haltepunkte im Hochlauf fehlen.
 5. Bewertung und Ranglisten-Punkte sind didaktische Festlegungen.
 
+## 5e. Klang (M8) – Annahmen
+
+Alle Klänge sind prozedural (WebAudio: Oszillatoren und gefiltertes rosa Rauschen). Die Pegel sind
+**nicht kalibriert** (keine dB-Werte); es geht um plausible Zusammenhänge zwischen Anlagenzustand, Ort und
+Klang. Hörposition = Kamera.
+
+| Quelle (Ort) | Klang | Abhängigkeit | Status |
+|---|---|---|---|
+| Maschinentransformator (Trafo-Platz) | 100 Hz + 200/300 Hz | Magnetostriktion schwingt mit doppelter Netzfrequenz; hörbar, solange der Trafo unter Spannung steht, etwas lauter mit Last | Q~ (Physik), Pegel D |
+| Turbosatz (Maschinenhaus) | Welle 25 Hz × n, Pol 50 Hz × n (4-polig, 1 500 min⁻¹), Schaufelton 25 Hz × 48 × n | Drehzahl n; Strömungsrauschen ∝ √(Dampfmenge), Umleitstation ∝ √(Umleitmenge) | Frequenzen Q~, Schaufelzahl A, Pegel D |
+| Frischdampf-Abblase-/Sicherheitsventile (Schalldämpfer auf der Armaturenkammer) | breitbandiges Zischen + Grollen | ∝ √(Σ 0,6·Abblasestellung + Sicherheitsventile offen) | D |
+| Kühlturm | „Regen“ der Rieselzone (Band 300 Hz–2,6 kHz) | ∝ laufende Kühlwasserpumpen | D |
+| Notstromdiesel (Gebäude A/B) | Zündfrequenz ≈ 200 Hz (16 Zylinder, 1 500 min⁻¹ → 1 500/60 × 16/2) + Brummen | Diesel läuft/startet; beim Start steigt die Tonhöhe | A |
+| Hauptkühlmittelpumpen (Sicherheitsbehälter) | tiefes Rauschen + Drehklang 24,75 Hz | ∝ mittlere Pumpendrehzahl | A |
+| Leck/Abblasebehälter (Sicherheitsbehälter) | breitbandiges Tosen | ∝ √(Leckmassenstrom/400 kg/s) + Druckhalter-Abblase-/Sicherheitsventile (×2 bei geborstener Berstscheibe) | D |
+| Lüftung | tiefes Rauschen | Warte > Sicherheitsbehälter > Maschinenhaus | D |
+| Wetter (draußen) | Wind (langsam schwankend), Regen | Wettereinstellung | D |
+
+Ausbreitung: Amplitude 1 innerhalb eines Nahbereichs r₀ (12–60 m je Quelle), darüber r₀/r (Kugelwelle,
+−6 dB je Abstandsverdopplung). Gebäudedämmung als fester Faktor je Wand: Warte ≈ 0,035 (≈ −29 dB),
+Sicherheitsbehälter ≈ 0,03 (≈ −30 dB), Maschinenhaus ≈ 0,13 (≈ −18 dB) – **A**. Keine Reflexionen,
+Laufzeiten, Richtwirkung oder Bodendämpfung.
+
 ## 5b. Visualisierung (M5) – Annahmen
 
 | Größe | Wert / Vorgehen | Status |
@@ -437,5 +460,5 @@ Simulation läuft danach identisch weiter. Nicht gespeichert: Schreiber-Verlauf 
 
 ## 6. Lizenzen
 
-Alle 3D-Modelle, Texturen und Klänge werden prozedural im Code erzeugt. Verwendete Bibliotheken: siehe
-`docs/LICENSES.md`.
+Alle 3D-Modelle, Texturen und Klänge werden prozedural im Code erzeugt. Verwendete Bibliotheken und
+Herkunft aller Bestandteile: siehe `docs/LICENSES.md`.

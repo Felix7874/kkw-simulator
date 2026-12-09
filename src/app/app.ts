@@ -8,7 +8,8 @@ import { buildPlant, type PlantBuild } from '../render/plant';
 import { settings, type QualityLevel } from './settings';
 import { t, tr, type Bilingual } from './i18n';
 import { Hud } from '../ui/hud';
-import { h, toast, setText, setClass } from '../ui/dom';
+import { h, toast, setText, setClass, modalOpen } from '../ui/dom';
+import { openHelp } from '../ui/helpPanel';
 import { openSettings } from '../ui/settingsPanel';
 import { SimClient } from '../sim/simClient';
 import type { SimEvent } from '../sim/safety/protection';
@@ -17,6 +18,8 @@ import { AnnunciatorModel } from '../ui/leitstand/annunciator';
 import { Leitstand } from '../ui/leitstand/leitstand';
 import { ShiftLog } from './shiftLog';
 import { Horn } from '../audio/horn';
+import { Ambience, type ListenerZone } from '../audio/ambience';
+import { SITE } from '../render/plant/layout';
 import { ControlRoomLive, type BoardData, type LampState } from '../render/plant/controlRoomLive';
 import { AState } from '../ui/leitstand/annunciator';
 import { PAGE_IDS, type PageId } from '../ui/leitstand/leitstand';
@@ -52,6 +55,7 @@ export class App {
   readonly annun = new AnnunciatorModel();
   readonly log = new ShiftLog();
   readonly horn = new Horn();
+  readonly ambience = new Ambience();
   private governor!: FpsGovernor;
   private toolbar!: HTMLElement;
   private lsButton!: HTMLButtonElement;
@@ -120,7 +124,7 @@ export class App {
       onScram: () => this.send({ type: 'trip' }),
       onToggleLang: () => settings.set('lang', settings.get('lang') === 'de' ? 'en' : 'de'),
       onSettings: () => openSettings({ detected: t('set.quality.detected', { q: t(`set.quality.${this.gpu.tier}`), gpu: this.gpu.renderer }) }),
-      onHelp: () => {},
+      onHelp: () => openHelp(),
     });
     this.leitstand = new Leitstand(ui, {
       send: (c) => this.send(c),
@@ -179,7 +183,9 @@ export class App {
       this.rig.update(dt);
       const cp = this.engine.camera.position;
       // Innenbeleuchtung in der Warte und im Sicherheitsbehälter (Kugel r = 28 m um y = 24 m)
-      this.env.interior = ControlRoomLive.contains(cp) || Math.hypot(cp.x, cp.y - 24, cp.z) < 27.5;
+      const inCr = ControlRoomLive.contains(cp);
+      const inCont = Math.hypot(cp.x, cp.y - 24, cp.z) < 27.5;
+      this.env.interior = inCr || inCont;
       this.env.update(dt, time);
       this.updateNightLights();
       this.view.update(dt, this.engine.camera);
@@ -193,6 +199,7 @@ export class App {
         this.updateHover(dt);
       }
       this.updateLiveText(dt);
+      this.ambience.update(dt, this.sim.frame, { x: cp.x, y: cp.y, z: cp.z, zone: this.listenerZone(inCr, inCont, cp) });
       this.governor.tick(dt, settings.get('quality') === 'auto');
       if (settings.get('showFps')) {
         const s = this.engine.stats();
@@ -201,6 +208,15 @@ export class App {
     });
     this.engine.start();
     progress(1, '');
+  }
+
+  /** Hörort für die Umgebungsgeräusche (Leitstand-Bilder gelten als Warte) */
+  private listenerZone(inCr: boolean, inCont: boolean, p: THREE.Vector3): ListenerZone {
+    if (inCr || this.leitstand.visible) return 'controlRoom';
+    if (inCont) return 'containment';
+    const th = SITE.turbineHall;
+    if (Math.abs(p.x - th.x) < th.length / 2 && Math.abs(p.z - th.z) < th.width / 2 && p.y < th.height) return 'turbineHall';
+    return 'outdoor';
   }
 
   /** Bedienbefehl: ins Schichtbuch und an die Simulation */
@@ -311,11 +327,12 @@ export class App {
       // Strg+S: Spielstände (auch im Leitstand)
       if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey) && !e.altKey) {
         e.preventDefault();
-        this.saves.open();
+        if (!modalOpen()) this.saves.open();
         return;
       }
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || this.leitstand.visible) return;
-      if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || this.leitstand.visible || modalOpen()) return;
+      if ((e.code === 'KeyH' || e.key === '?') && !e.ctrlKey && !e.metaKey) openHelp();
+      else if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
       else if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey) this.scenarios.toggle();
       else if (e.code === 'Escape' && document.body.classList.contains('photo-mode')) this.setPhotoMode(false);
       else if (e.code === 'KeyP' && document.body.classList.contains('photo-mode')) this.savePhoto();
@@ -323,7 +340,7 @@ export class App {
       else if (e.code === 'Escape' && this.picker.selected) this.select(null);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyE' || !this.crTarget || this.leitstand.visible || this.rig.mode === 'fly') return;
+      if (e.code !== 'KeyE' || !this.crTarget || this.leitstand.visible || this.rig.mode === 'fly' || modalOpen()) return;
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
       this.leitstand.open(this.crTarget);
     });
@@ -570,11 +587,14 @@ export class App {
         break;
       case 'sound':
       case 'volume':
+      case 'ambience':
         this.horn.set(this.annun.unackedPrio());
+        this.ambience.refresh();
         break;
       case 'timeOfDay':
       case 'weather':
       case 'highContrast':
+      case 'reducedMotion':
       case 'showFps':
         this.applyVisualSettings();
         break;
@@ -588,30 +608,56 @@ export class App {
     this.env.weather = settings.get('weather');
     this.env.setTime(settings.get('timeOfDay'));
     document.body.classList.toggle('high-contrast', settings.get('highContrast'));
+    document.body.classList.toggle('reduced-motion', settings.get('reducedMotion'));
+    this.rig.reducedMotion = settings.get('reducedMotion');
     this.hud.fpsEl.style.display = settings.get('showFps') ? '' : 'none';
   }
 
   private buildToolbar(ui: HTMLElement): void {
     const camBtn = (mode: CamMode, ico: string): HTMLButtonElement => {
-      const b = h('button', { class: mode === 'orbit' ? 'on' : '', onclick: () => this.rig.setMode(mode) }, h('span', { class: 'ico' }, ico), h('span', { 'data-i18n': `cam.${mode}` }, t(`cam.${mode}`)));
+      const b = h('button', { class: mode === 'orbit' ? 'on' : '', 'aria-pressed': String(mode === 'orbit'), onclick: () => this.rig.setMode(mode) }, h('span', { class: 'ico', 'aria-hidden': 'true' }, ico), h('span', { 'data-i18n': `cam.${mode}` }, t(`cam.${mode}`)));
       this.camButtons[mode] = b;
       return b;
     };
-    const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
-    this.lsButton = h('button', { title: `${t('ls.title')} (L)`, onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
-    this.viewBtn = h('button', { title: t('view.shortcut'), onclick: () => this.viewPanel.toggle() }, h('span', { class: 'ico' }, '◩'), h('span', { 'data-i18n': 'menu.view' }, t('menu.view')));
-    this.scnBtn = h('button', { title: `${t('scn.title')} (N)`, onclick: () => this.scenarios.toggle() }, h('span', { class: 'ico' }, '⚠'), h('span', { 'data-i18n': 'scn.short' }, t('scn.short')));
-    const saveBtn = h('button', { title: `${t('save.title')} (Strg+S)`, onclick: () => this.saves.open() }, h('span', { class: 'ico' }, '💾'), h('span', { 'data-i18n': 'save.short' }, t('save.short')));
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn, this.scnBtn, saveBtn);
+    const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico', 'aria-hidden': 'true' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
+    this.lsButton = h('button', { 'data-tip': 'ls.title|L', onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico', 'aria-hidden': 'true' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
+    this.viewBtn = h('button', { 'data-tip': 'view.shortcut|', onclick: () => this.viewPanel.toggle() }, h('span', { class: 'ico', 'aria-hidden': 'true' }, '◩'), h('span', { 'data-i18n': 'menu.view' }, t('menu.view')));
+    this.scnBtn = h('button', { 'data-tip': 'scn.title|N', onclick: () => this.scenarios.toggle() }, h('span', { class: 'ico', 'aria-hidden': 'true' }, '⚠'), h('span', { 'data-i18n': 'scn.short' }, t('scn.short')));
+    const saveBtn = h('button', { 'data-tip': 'save.title|ui.ctrlS', onclick: () => this.saves.open() }, h('span', { class: 'ico', 'aria-hidden': 'true' }, '💾'), h('span', { 'data-i18n': 'save.short' }, t('save.short')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': t('ui.tools') }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn, this.scnBtn, saveBtn);
     ui.append(this.toolbar);
+    this.relabelTips();
+    this.relabelCanvas();
     this.rig.on('mode', (m) => {
-      (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));
+      (Object.keys(this.camButtons) as CamMode[]).forEach((k) => {
+        setClass(this.camButtons[k], 'on', k === m);
+        this.camButtons[k].setAttribute('aria-pressed', String(k === m));
+      });
       setText(this.hud.camHint, t(`cam.${m}.hint`));
     });
   }
 
+  /** Beschriftung der 3D-Fläche für Screenreader (Bedienhinweis per Tastatur) */
+  private relabelCanvas(): void {
+    const canvas = document.getElementById('viewport');
+    canvas?.setAttribute('aria-label', t('ui.canvas'));
+    const desc = document.getElementById('viewport-desc');
+    if (desc) desc.textContent = t('ui.canvasDesc');
+  }
+
+  /** Tooltips „Titel (Taste)“ der Werkzeugleiste in der aktuellen Sprache */
+  private relabelTips(): void {
+    this.toolbar.querySelectorAll<HTMLElement>('[data-tip]').forEach((el) => {
+      const [key, kbd] = el.dataset.tip!.split('|');
+      el.title = kbd ? `${t(key)} (${kbd.startsWith('ui.') ? t(kbd) : kbd})` : t(key);
+    });
+    this.toolbar.setAttribute('aria-label', t('ui.tools'));
+  }
+
   private relabelToolbar(): void {
     this.toolbar.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n!)));
+    this.relabelTips();
+    this.relabelCanvas();
     setText(this.hud.camHint, t(`cam.${this.rig.mode}.hint`));
   }
 }

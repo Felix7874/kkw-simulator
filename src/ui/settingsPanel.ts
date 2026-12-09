@@ -11,13 +11,13 @@ export function openSettings(info: { detected: string }): void {
     return h('div', { class: 'row' }, h('label', {}, t(labelKey)), s);
   };
   const toggle = (labelKey: string, value: boolean, onChange: (v: boolean) => void): HTMLElement => {
-    const inp = h('input', { type: 'checkbox', checked: value }) as HTMLInputElement;
+    const inp = h('input', { type: 'checkbox', checked: value, 'aria-label': t(labelKey) }) as HTMLInputElement;
     inp.addEventListener('change', () => onChange(inp.checked));
     return h('div', { class: 'row' }, h('label', {}, t(labelKey)), h('label', { class: 'switch' }, inp, h('span')));
   };
   const range = (labelKey: string, value: number, min: number, max: number, step: number, fmtv: (v: number) => string, onChange: (v: number) => void): HTMLElement => {
     const val = h('span', { class: 'val' }, fmtv(value));
-    const inp = h('input', { type: 'range', min, max, step, value }) as HTMLInputElement;
+    const inp = h('input', { type: 'range', min, max, step, value, 'aria-label': t(labelKey) }) as HTMLInputElement;
     inp.addEventListener('input', () => {
       val.textContent = fmtv(+inp.value);
       onChange(+inp.value);
@@ -25,6 +25,7 @@ export function openSettings(info: { detected: string }): void {
     return h('div', { class: 'row' }, h('label', {}, t(labelKey)), inp, val);
   };
 
+  const diffHint = h('div', { class: 'set-hint', 'aria-live': 'polite' }, t(`set.diff.${settings.get('difficulty')}.d`));
   body.append(
     h('div', { class: 'section-title' }, t('set.quality')),
     sel<QualityLevel | 'auto'>(
@@ -60,16 +61,21 @@ export function openSettings(info: { detected: string }): void {
       'set.difficulty',
       settings.get('difficulty'),
       [
-        ['learn', `${t('set.diff.learn')} – ${t('set.diff.learn.d')}`],
-        ['normal', `${t('set.diff.normal')} – ${t('set.diff.normal.d')}`],
-        ['hardcore', `${t('set.diff.hardcore')} – ${t('set.diff.hardcore.d')}`],
+        ['learn', t('set.diff.learn')],
+        ['normal', t('set.diff.normal')],
+        ['hardcore', t('set.diff.hardcore')],
       ],
-      (v) => settings.set('difficulty', v),
+      (v) => {
+        settings.set('difficulty', v);
+        diffHint.textContent = t(`set.diff.${v}.d`);
+      },
     ),
+    diffHint,
     h('div', { class: 'section-title' }, t('set.sound')),
     toggle('set.sound', settings.get('sound'), (v) => settings.set('sound', v)),
+    toggle('set.ambience', settings.get('ambience'), (v) => settings.set('ambience', v)),
     range('set.volume', settings.get('volume'), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => settings.set('volume', v)),
-    h('div', { class: 'section-title' }, 'Barrierefreiheit / Accessibility'),
+    h('div', { class: 'section-title' }, t('set.a11y')),
     toggle('set.contrast', settings.get('highContrast'), (v) => settings.set('highContrast', v)),
     toggle('set.motion', settings.get('reducedMotion'), (v) => settings.set('reducedMotion', v)),
     range('set.mouse', settings.get('mouseSensitivity'), 0.2, 3, 0.1, (v) => v.toFixed(1), (v) => settings.set('mouseSensitivity', v)),

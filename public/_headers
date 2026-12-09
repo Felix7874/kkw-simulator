@@ -1,0 +1,4 @@
+# Cloudflare Pages: Dateien unter /assets/ tragen einen Inhalts-Hash im Namen → dürfen dauerhaft gecacht werden.
+# (GitHub Pages ignoriert diese Datei.)
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
