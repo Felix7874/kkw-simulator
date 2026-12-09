@@ -133,7 +133,11 @@ export const STRINGS = {
   'cm.xenon': ['Xenon-135', 'Xenon-135'],
   'cm.void': ['Dampfblasen (Void)', 'Void fraction'],
   'cm.relPower': ['rel. zu Mittelwert', 'rel. to average'],
-  'cm.relXe': ['rel. zu Gleichgewicht', 'rel. to equilibrium'],
+  'cm.relXe': ['rel. zum Gleichgewicht bei 100 %', 'rel. to equilibrium at 100 %'],
+  'cm.pipeT': ['Temperatur in Leitungen', 'Temperature in pipes'],
+  'cm.flowNote': ['Partikel zeigen Richtung und relativen Durchsatz (verlangsamt)', 'Particles show direction and relative flow (slowed down)'],
+  'cm.note': ['Näherung: axiales Profil × radialer BE-Faktor', 'Approximation: axial profile × radial assembly factor'],
+  'cm.cell': ['BE {fa} · Höhe {z} m', 'FA {fa} · height {z} m'],
 
   // Ebenen
   'layer.primary': ['Primärkreis', 'Primary circuit'],

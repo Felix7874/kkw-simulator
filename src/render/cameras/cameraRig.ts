@@ -14,8 +14,9 @@ export interface TourStop {
   /** Verweildauer (s) */
   hold: number;
   caption?: { de: string; en: string };
-  /** optional: Ansichtszustand (X-Ray etc.), der beim Erreichen gesetzt wird */
+  /** optional: beim Erreichen bzw. beim Aufbruch zu diesem Halt (z. B. Ansichtszustand setzen) */
   onArrive?: () => void;
+  onDepart?: () => void;
 }
 
 interface Flight {
@@ -205,6 +206,7 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
     this.setMode('orbit');
     this.tour = { stops, i: 0, holdLeft: 0 };
     const s = stops[0];
+    s.onDepart?.();
     this.flyTo(s.pos, s.target, s.travel, () => this.arriveTour());
   }
 
@@ -218,6 +220,11 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
 
   get touring(): boolean {
     return this.tour !== null;
+  }
+
+  /** [aktueller Halt (1-basiert), Anzahl] */
+  get tourProgress(): [number, number] {
+    return this.tour ? [this.tour.i + 1, this.tour.stops.length] : [0, 0];
   }
 
   private arriveTour(): void {
@@ -257,6 +264,7 @@ export class CameraRig extends Emitter<{ mode: CamMode; tourCaption: { de: strin
         } else {
           const s = this.tour.stops[this.tour.i];
           this.emit('tourCaption', null);
+          s.onDepart?.();
           this.flyTo(s.pos, s.target, s.travel, () => this.arriveTour());
         }
       }

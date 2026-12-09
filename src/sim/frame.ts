@@ -1,4 +1,4 @@
-import { PLANT } from './core/constants';
+import { PLANT, POISONS } from './core/constants';
 import { BANK_IDS, BANK_RODS, type BankId } from './core/coreLayout';
 import type { PlantState, BoronMode, TurbineMode } from './state';
 import { N_LOOPS } from './state';
@@ -36,6 +36,12 @@ export interface SimFrame {
     fdh: number;
     ao: number;
     axPower: number[];
+    /** Xe-135 je axialem Knoten, relativ zum Gleichgewicht bei 100 % und flacher Form */
+    axXe: number[];
+    /** Dampfvolumenanteil des Kühlmittels je Kernknoten (0..1) */
+    axVoid: number[];
+    /** effektive Brennstofftemperatur je Knoten (°C, mittlerer Stab) */
+    axTFuel: number[];
     radPower: Float32Array;
     rods: Float32Array;
     banks: Record<BankId, number>;
@@ -132,6 +138,10 @@ export interface SimFrame {
   efficiency: number;
 }
 
+/** Xe-Gleichgewicht bei 100 % und Formfaktor 1 (Bezugsgröße für axXe) */
+const P = POISONS;
+const XE_EQ_100 = (((P.GAMMA_I + P.GAMMA_XE) * P.SIGMA_XE) / P.NU) * P.PHI_100 / (P.LAMBDA_XE + P.SIGMA_XE * P.PHI_100);
+
 export function buildFrame(st: PlantState): SimFrame {
   const c = st.core;
   const r = st.rcs;
@@ -145,7 +155,11 @@ export function buildFrame(st: PlantState): SimFrame {
     banks[b] = s / rods.length;
   }
   const coreT: number[] = [];
-  for (let j = 0; j < c.axPower.length; j++) coreT.push(r.T[CORE0 + j]);
+  const axVoid: number[] = [];
+  for (let j = 0; j < c.axPower.length; j++) {
+    coreT.push(r.T[CORE0 + j]);
+    axVoid.push(r.alpha[CORE0 + j]);
+  }
   const pctW = (w: number) => (100 * w) / (PLANT.W_CORE_NOM / N_LOOPS);
   return {
     time: st.t,
@@ -174,6 +188,9 @@ export function buildFrame(st: PlantState): SimFrame {
       fdh: c.fdh,
       ao: c.ao,
       axPower: Array.from(c.axPower),
+      axXe: Array.from(c.Xe, (x) => x / XE_EQ_100),
+      axVoid,
+      axTFuel: Array.from(c.tEffNode),
       radPower: Float32Array.from(c.radPower),
       rods: Float32Array.from(c.rods),
       banks,

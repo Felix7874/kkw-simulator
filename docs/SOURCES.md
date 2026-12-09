@@ -9,7 +9,8 @@
 Legende Spalte „Status“:
 **Q** = durch die genannte Quelle gestützt · **Q~** = Quelle betrifft eine Vorgänger-/Schwesteranlage
 oder nennt nur einen Näherungswert · **A** = Annahme (typischer Wert für große DWR, nicht verifiziert) ·
-**K** = Kalibrierwert des Modells (so gewählt, dass das Modell den Referenzzustand trifft).
+**K** = Kalibrierwert des Modells (so gewählt, dass das Modell den Referenzzustand trifft) ·
+**D** = Darstellungsentscheidung (betrifft nur die Visualisierung, nicht die Simulation).
 
 ## 1. Recherchierte Quellen (Stand der Recherche: 08.12.2026)
 
@@ -246,6 +247,22 @@ Grundgestaltung, Farbe nur für Abweichungen und Meldungen). Die 3D-Wartentafeln
 KWU-Mosaiktafeln angelehnt; Stellungsmelder nach IEC 60073 für Schaltgeräte: rot = EIN/AUF, grün = AUS/ZU.
 Der Aufbau (Tafelsegmente, Pulte, Schichtleiterplatz) ist eine freie Gestaltung, keine Nachbildung einer
 realen Warte.
+
+## 5b. Visualisierung (M5) – Annahmen
+
+| Größe | Wert / Vorgehen | Status |
+|---|---|---|
+| BE-Gitter | 18×18 Positionen: 300 Brennstäbe + 24 Führungsrohre, Stabteilung 12,7 mm, BE-Teilung 230 mm | Q [UM-BW] (Bauart s. o.); Stabteilung und Führungsrohr-Anordnung A |
+| Führungsrohr Ø | 12,4 mm | A |
+| Abstandshalter | 9 Stück, je ≈ 4 cm hoch, gleichmäßig über die aktive Höhe | A |
+| UO₂-Tablette | Höhe ≈ 11 mm (Ø 8,05 mm, s. o.) | A (typischer Wert) |
+| Lokale Heatmap-Werte | Leistung = F_rad(BE) · F_ax(Knoten); Kühlmittel: Aufwärmspanne ∝ BE-Leistung (gleicher Durchsatz je BE); Brennstoff: Temperaturhub über Kühlmittel ∝ lokale Leistung; Xenon radial über X ∝ φ/(λ+σφ); Void = Knotenmittel · F_rad² | D (Darstellungsnäherung, nicht Teil der Simulation) |
+| Farbskalen | Temperaturen/Void einfarbig hell→dunkel; Leistung (Bezug Mittelwert) und Xenon (Bezug Gleichgewicht bei 100 %) zweifarbig blau↔rot mit grauer Mitte; Pole auf Farbfehlsichtigkeit geprüft (ΔE ≥ 22 protan) | D |
+| Strömungsgeschwindigkeit (Anzeige) | HKM-Leitung 4 m/s · Durchsatz/Nenn (real ≈ 15 m/s), Frischdampf 8 m/s, Speisewasser 2,2 m/s, Kühlwasser 2,5 m/s – bewusst verlangsamt | D |
+| Kühlwasser-Rücklauf | T_ein + 11 K · (abgeführte Wärme/2.440 MW) · (4/Pumpen) | A |
+| Drehbewegungen | Turbinenwelle 0,8 U/s bei 1.500 min⁻¹, HKMP-Laufrad 1,2 U/s bei Nenndrehzahl (verlangsamt gegen Stroboskop-Effekt) | D |
+| Kühlturm-Schwade | Menge ∝ (thermische − elektrische Leistung); Wetter/Luftfeuchte ohne Einfluss | D |
+| Tscherenkow-Leuchten | Helligkeit ∝ √(thermische Leistung) einschließlich Nachzerfallswärme; künstlerische Darstellung (im geschlossenen RDB real nicht sichtbar) | D |
 
 ## 6. Lizenzen
 

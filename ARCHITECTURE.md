@@ -68,11 +68,13 @@ src/
 │   ├── plant/              Prozedurale Bauteil-Generatoren (Gebäude, RDB, Kern, Schleifen, …);
 │   │                       controlRoom3d.ts (begehbare Warte) + controlRoomLive.ts (Live-Tafeln/-Bildschirme)
 │   ├── environment/        Himmel, Sonne, Tageszeit, Wetter, Gelände, Fluss
-│   ├── fx/                 Dampf (Kühlturm), Strömungspartikel, Wasser, Tscherenkow
-│   ├── viz/                X-Ray, Schnittebenen, Explosion, Ebenen, Heatmaps
-│   ├── cameras/            Orbit, Flug, First-Person mit Kollision, Fokusfahrten, Touren, Foto
-│   └── picking.ts          Raycasting, Hover-Labels, Komponentenauswahl
-├── ui/                     HUD, Toolbar, Panels, Szenario-/Guided-UI
+│   ├── viz/                viewController.ts (X-Ray, Schnitte, Explosion, Ebenen, Beschriftungen),
+│   │                       picking.ts (Auswahl/Hover), coreViz.ts (Kern-Heatmap, Stäbe, Tscherenkow,
+│   │                       BE-Detail), flowViz.ts (Strömungspartikel, Leitungstemperatur, Drehteile),
+│   │                       plumes.ts (Kühlturm-/Abblase-/Dieselschwaden), colormap.ts (Farbskalen)
+│   └── cameras/            Orbit, Flug, First-Person mit Kollision, Fokusfahrten, Touren
+├── ui/                     HUD, Toolbar, Panels (viewPanel.ts, infoPanel.ts, coreLegend.ts,
+│                           liveValues.ts), Szenario-/Guided-UI
 │   └── leitstand/          2D-Leitstand: leitstand.ts (Rahmen, Seitenleiste, Tastatur), annunciator.ts
 │                           (ISA-18.1-Quittierfolge), mimic.ts (SVG-Fließbild), faceplate.ts (Bedienfenster),
 │                           widgets.ts (Schalter mit Schutzklappe, Tipptasten, Sollwertsteller, Rundinstrumente),
@@ -142,6 +144,25 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
 * **Materialien**: `MeshStandardMaterial` mit prozeduralen Canvas-Texturen (Albedo, Normal,
   Roughness); per `onBeforeCompile` erweitert um X-Ray-Fresnel-Glühen und Schnittflächen-Färbung
   (`gl_FrontFacing`-Trick als günstige „Kappe“).
+* **Ansicht (M5)**: `ViewController` hält den gesamten Ansichtszustand (X-Ray 0–1, drei Schnittebenen mit
+  Position/Seite, Explosion, Ebenen, Beschriftungen, Daten-Overlays) und wirkt ausschließlich über geteilte
+  Shader-Uniforms und die Komponenten-Registry – Regler lösen keine Shader-Neukompilierung aus (nur das
+  Umschalten von `transparent` beim Röntgen-Einstieg). Touren und Spielstände setzen denselben Zustand.
+* **Beschriftungen**: Auswahl nach scheinbarer Größe (Radius/Entfernung), Entzerrung im Bildraum (keine
+  Überlappung, max. 14), keine Labels für Komponenten in geschlossenen Gebäuden oder hinter einer
+  Schnittebene (CSS-Labels werden sonst nicht verdeckt). Live-Werte (2 Hz) aus `liveValues.ts`.
+* **Picking**: Strahl zuerst gegen die Bounding-Boxen aller Komponenten, präzise Tests nur für Kandidaten in
+  Entfernungsreihenfolge (≤ 10 Hz). Bei starkem Röntgen werden Bauwerke übersprungen, weggeschnittene
+  Treffer verworfen.
+* **Kern-Heatmap**: 193 × 10 Zellen als eine `InstancedMesh` (unbeleuchtet, Instanzfarben, 4 Hz). Lokale
+  Werte = axiales Sim-Profil × radialer BE-Faktor (Leistung, Kühlmittel-/Brennstofftemperatur, Xenon über
+  die Gleichgewichtsbeziehung, Void heuristisch). Farbskalen: Größen einfarbig hell→dunkel, Abweichungen
+  zweifarbig blau↔rot mit grauer Mitte (kein Regenbogen). Tooltip mit BE-Koordinate und Höhe.
+* **BE-Detail**: Mittelreihe (15 BE) als 18×18-Gitter (4.500 Brennstäbe + 360 Führungsrohre, Abstandshalter,
+  Kopf/Fuß) instanziert; auf der Schnittfläche zeigt ein Shader die UO₂-Tabletten (Rückseiten-Trick).
+* **Strömung**: ≈ 3.200 Partikel (High/Ultra; Medium ≈ 2.400, Low ≈ 1.600) als ein `THREE.Points`-Overlay (ohne Tiefentest, mit Schnittebenen),
+  Positionen aus vorab gleichabständig abgetasteten Pfaden (keine Kurvenauswertung pro Frame),
+  Geschwindigkeit ∝ Durchsatz, Farbe nach Temperatur. Schwaden als Billboard-Instanzen.
 * **Post-Processing** (je Qualitätsstufe): RenderPass → GTAO (High/Ultra) → UnrealBloom
   (Tscherenkow, Lampen) → OutputPass (ACES-Tonemapping).
 * **Qualitätsstufen**: Low/Medium/High/Ultra steuern Pixelratio, Schatten, AO, Bloom, Partikelzahlen,
@@ -152,8 +173,11 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
 
 * **HUD**: Kennzahlen (Reaktorleistung, el. Leistung, Druck, Temperaturen), Zeitsteuerung,
   Alarmzeile, Sprachumschalter, Hinweis „Vereinfachte Bildungssimulation …“.
-* **Panels**: Ansicht (X-Ray, Schnitte, Explosion), Ebenen, Overlays, Kamera, Infopanel (Funktion,
-  Live-Werte, Zustand, Wiki, Modellgrenzen).
+* **Panels**: Ansicht (Taste `V`: X-Ray, Explosion, Beschriftungen, Schnittebenen mit Vorlagen
+  Reaktorgebäude/RDB/Brennelement, Daten-Overlays, Ebenen, Touren, Foto-Modus), Infopanel (Klick auf ein
+  Bauteil: Live-Werte, Funktion, Modellgrenzen; Doppelklick fliegt hin, Röntgen schaltet sich zu, wenn das
+  Bauteil in einem Gebäude steckt). Touren: „Rundflug“, „Weg der Energie“, „Sicherheitsbarrieren“ mit
+  Erklärtexten; eigene Mausbewegung oder `Esc` beendet sie. Foto-Modus: UI aus, `P` speichert PNG (2×).
 * **2D-Leitstand** (Vollbild-Überlagerung, Taste `L`, Bilder `F1`–`F8`): Meldetableau oben (6 Gruppen,
   Quittierfolge ISA-18.1 „R“: neu = schnelles Blinken + Hupe, quittiert = Dauerlicht, gegangen =
   langsames Blinken bis Rückstellen), darunter das gewählte Bild und eine feste Seitenleiste

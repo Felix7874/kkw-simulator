@@ -9,7 +9,7 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 | M2 | Anlagenmodell Rohbau | Gelände, Fluss, Himmel; Reaktorgebäude (Stahlkugel + Betonhülle), RDB mit Einbauten, 193 BE, Steuerstabantriebe, 4 Schleifen (DE, HKMP, Leitungen), Druckhalter + Abblasetank, Notkühlsystem, BE-Becken, Lademaschine; Maschinenhaus (HD/ND-Turbine, Generator, Kondensator, Speisewasser), Kühlturm, Notstromdiesel, Trafos, Schaltanlage, Freileitung, Leitwarte, Nebengebäude, Zaun; KKS-Beschriftungen | ☑ (KKS-Labels vorbereitet, Anzeige in M5) |
 | M3 | Simulationskern + Tests | IF97, Punktkinetik, Reaktivität, Xe/Sm, Nachzerfall, Brennstab, Primärkreis + Druckhalter, DE, Sekundärseite, Turbine/Generator, Regelungen (Grundstock), Worker mit Zeitraffer/Pause/Schritt/Replay, Vitest | ☑ |
 | M4 | Leitwarte & Bedienelemente | 2D-Leitstand mit Mimik, Instrumenten, Schaltern mit Schutzklappe, Annunciator mit Priorität/Quittierung/Blinken, Alarmliste, Schichtbuch, Bandschreiber; Steuerstäbe einzeln/Bank/Gruppe, Bor, Pumpen, Ventile, Turbine, Generator-Sync, Netzschalter, Diesel; 3D-Leitwarte mit Live-Bildschirmen | ☑ |
-| M5 | Visualisierungen | X-Ray (stufenlos), Schnittebenen X/Y/Z inkl. BE-Detail bis Brennstab, Explosionsansicht mit Hover-Labels, Ebenen-Manager, Heatmaps (BE, Leitungen), Strömungspartikel, Neutronenfluss radial/axial, Void, Xenon; Komponenten-Infopanel; Fokusfahrten, Touren, Foto-Modus; Tag/Nacht & Wetter; Kühlturm-Dampf, Wasser, Tscherenkow-Bloom | ☐ |
+| M5 | Visualisierungen | X-Ray (stufenlos), Schnittebenen X/Y/Z inkl. BE-Detail bis Brennstab, Explosionsansicht mit Hover-Labels, Ebenen-Manager, Heatmaps (BE, Leitungen), Strömungspartikel, Neutronenfluss radial/axial, Void, Xenon; Komponenten-Infopanel; Fokusfahrten, Touren, Foto-Modus; Tag/Nacht & Wetter; Kühlturm-Dampf, Wasser, Tscherenkow-Bloom | ☑ |
 | M6 | Sicherheitssysteme & Störfälle | RESA (alle Kriterien, Verriegelungen), STEW, Notkühlung, Frischdampf-Absperrung, Notstrom (Dieselstart, Lastaufschaltung), H₂-Rekombinatoren, Venting; Szenarien: Turbinenschnellschluss, Notstromfall, kleines/großes Leck, HKMP-Ausfall, DE-Heizrohrleck, Steuerstab-Fehlfahrt, Speisewasserverlust, Station Blackout – je mit Lernziel, Timeline, Auswertung | ☐ |
 | M7 | Geführter Modus, Bewertung, Speichern/Laden | Anfahren (kalt/heiß → kritisch → Sync → Volllast) mit Checkliste, Experten-Modus, Schwierigkeitsgrade, Score (Sicherheit/Effizienz/Stabilität), lokales Ranking, IndexedDB-Spielstände, Datei-Export/-Import | ☐ |
 | M8 | Polish, Performance, Sound, Barrierefreiheit, Deployment | Prozeduraler Sound, Tastaturbedienung/ARIA/Kontraste, Performance-Feinschliff, GitHub-Pages-Workflow (nicht ausgelöst), README | ☐ |
@@ -23,6 +23,20 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
   Innenraumbeleuchtung statt Außenlicht. Zeichenkosten (headless gemessen): Tafel ≈ 0,7 ms, Bildschirm
   ≈ 0,15 ms, gestaffelt ≈ 1 Hz – unkritisch für 60 FPS.
 - Physik-Korrektur: HKMP-Rückströmung ≈ 30 % im 3-Pumpen-Betrieb, Pumpenauslauf mit Lagerreibung.
+
+## Ergebnis M5 (Kurzfassung)
+
+- Ansicht-Panel (`V`): X-Ray stufenlos, Explosion animiert, drei Schnittebenen (Position, Seite) mit Vorlagen
+  Reaktorgebäude/RDB/Brennelement, Ebenen, KKS-Beschriftungen mit Live-Werten (entzerrt, max. 14).
+- Picking mit Hover-Box und Infopanel (Live-Werte, Funktion, Modellgrenzen), Doppelklick-Fokusfahrt.
+- Kern: 3D-Heatmap 193 × 10 (Leistungsdichte, Brennstoff-/Kühlmitteltemperatur, Xenon, Void) mit Legende und
+  Zell-Tooltip; Steuerelemente folgen der Simulation (RESA sichtbar); Tscherenkow-Leuchten ∝ Leistung;
+  BE-Detail (4.500 Stäbe) mit UO₂-Tabletten auf der Schnittfläche.
+- Strömungspartikel (Richtung/Durchsatz, Farbe nach Temperatur), Leitungen nach Temperatur, drehende
+  Turbinenwelle und HKMP, Kühlturm-Schwade ∝ Abwärme, Abblase- und Dieselschwaden.
+- Touren „Rundflug“, „Weg der Energie“, „Sicherheitsbarrieren“; Foto-Modus mit PNG-Export.
+- Innenraumlicht auch im Sicherheitsbehälter (vorher überbelichtet).
+- Bewusst verschoben: Tag/Nacht & Wetter existierten bereits seit M1; Dosisleistung bleibt Zusatz-Feature.
 
 ## Zusatz-Features (nach M8, in dieser Reihenfolge)
 

@@ -13,8 +13,8 @@ const GENERIC: Bilingual = {
 
 const L: Record<string, Bilingual> = {
   core: {
-    de: 'Punktkinetik mit 6 Gruppen verzögerter Neutronen; Leistungsform als 10 axiale Knoten × radialer Formfaktor statt 3D-Diffusion. Xenon/Iod axial, Abbrand über den Zyklus nur als Parameter. Keine BE-genaue Abbrandverteilung, kein Brennstabversagen, keine Kernschmelze.',
-    en: 'Point kinetics with 6 delayed-neutron groups; power shape as 10 axial nodes × radial form factor instead of 3D diffusion. Axial xenon/iodine, cycle burnup only as a parameter. No assembly-level burnup map, no fuel rod failure, no core melt.',
+    de: 'Punktkinetik mit 6 Gruppen verzögerter Neutronen; Leistungsform als 10 axiale Knoten × radialer Formfaktor statt 3D-Diffusion. Xenon/Iod axial, Abbrand über den Zyklus nur als Parameter. Keine BE-genaue Abbrandverteilung, kein Brennstabversagen, keine Kernschmelze. Die 3D-Heatmap setzt lokale Werte aus axialem Profil × radialem BE-Faktor zusammen (Darstellungsnäherung; radiales Xenon aus der Gleichgewichtsbeziehung, Void heuristisch).',
+    en: 'Point kinetics with 6 delayed-neutron groups; power shape as 10 axial nodes × radial form factor instead of 3D diffusion. Axial xenon/iodine, cycle burnup only as a parameter. No assembly-level burnup map, no fuel rod failure, no core melt. The 3D heatmap combines local values from axial profile × radial assembly factor (display approximation; radial xenon from the equilibrium relation, void heuristic).',
   },
   rpv: {
     de: 'Ein Kühlmittelvolumen pro Bereich (Downcomer, Kern, oberes Plenum) mit Mischungsansatz; keine 3D-Strömung, keine Spannungs-/Versprödungsrechnung (PTS).',

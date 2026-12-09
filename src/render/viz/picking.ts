@@ -13,6 +13,8 @@ import { clipPlanes } from '../materials/library';
  */
 export class Picker {
   hover: PlantComponent | null = null;
+  /** Treffer der letzten Abfrage (z. B. für Instanz-Index der Kern-Heatmap) */
+  lastHit: THREE.Intersection | null = null;
   selected: PlantComponent | null = null;
   private readonly ray = new THREE.Raycaster();
   private readonly hoverBox = new THREE.Box3();
@@ -75,6 +77,7 @@ export class Picker {
     }
     cands.sort((a, b) => a.d - b.d);
     let best: { c: PlantComponent; d: number } | null = null;
+    this.lastHit = null;
     for (const cand of cands) {
       if (best && cand.d > best.d) break;
       const hits = this.ray.intersectObject(cand.c.group, true);
@@ -86,6 +89,7 @@ export class Picker {
         const comp = (id && this.model.components.get(id)) || cand.c;
         if (xr && comp.layer === 'structure') continue;
         best = { c: comp, d: hit.distance };
+        this.lastHit = hit;
         break;
       }
     }

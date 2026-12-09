@@ -842,3 +842,70 @@ body.photo-mode #labels-layer {
 .info-panel .panel-head > span:first-child {
   color: var(--accent);
 }
+
+/* ---------- Kern-Heatmap: Legende und Tooltip ---------- */
+.viz-legends {
+  position: absolute;
+  left: 112px;
+  bottom: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none !important;
+}
+.core-legend {
+  width: 240px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font-size: 12px;
+  box-shadow: var(--shadow);
+}
+.core-legend .t {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.core-legend .bar {
+  height: 10px;
+  border-radius: 2px;
+}
+.core-legend .ticks {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 3px;
+  height: 14px;
+}
+.core-legend .ticks .mid {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.core-legend .u {
+  color: var(--text-dim);
+  font-size: 11px;
+  margin-top: 2px;
+}
+.core-legend .n {
+  color: var(--text-dim);
+  font-size: 10px;
+  margin-top: 4px;
+  font-style: italic;
+}
+.heat-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  z-index: 30;
+}

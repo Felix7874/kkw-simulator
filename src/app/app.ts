@@ -6,7 +6,7 @@ import { CameraRig, type CamMode } from '../render/cameras/cameraRig';
 import { sharedUniforms, MaterialLibrary } from '../render/materials/library';
 import { buildPlant, type PlantBuild } from '../render/plant';
 import { settings, type QualityLevel } from './settings';
-import { t } from './i18n';
+import { t, tr, type Bilingual } from './i18n';
 import { Hud } from '../ui/hud';
 import { h, toast, setText, setClass } from '../ui/dom';
 import { openSettings } from '../ui/settingsPanel';
@@ -26,6 +26,12 @@ import { ViewPanel, type ClipPreset } from '../ui/viewPanel';
 import { InfoPanel } from '../ui/infoPanel';
 import { liveRows } from '../ui/liveValues';
 import type { PlantComponent } from '../render/plant/plantModel';
+import { CoreViz } from '../render/viz/coreViz';
+import { CoreLegend } from '../ui/coreLegend';
+import { FlowViz } from '../render/viz/flowViz';
+import { Plumes } from '../render/viz/plumes';
+import { TOURS, buildTourStops } from './tours';
+import { RPV } from '../render/plant/reactorBuilding';
 
 /**
  * Anwendungs-Orchestrierung: verbindet Engine, Umgebung, Kamera, Simulation und UI.
@@ -57,6 +63,12 @@ export class App {
   picker!: Picker;
   viewPanel!: ViewPanel;
   info!: InfoPanel;
+  coreViz!: CoreViz;
+  flowViz!: FlowViz;
+  plumes!: Plumes;
+  private readonly bufSize = new THREE.Vector2();
+  private legend!: CoreLegend;
+  private readonly pointerPx = new THREE.Vector2();
   private viewBtn!: HTMLButtonElement;
   private pointerInside = false;
   private pointerDown = false;
@@ -116,6 +128,7 @@ export class App {
     });
     this.crLive = new ControlRoomLive(this.plant.controlRoom);
     this.initViz(ui);
+    this.initTourUi();
     this.initControlRoomPicking(canvas, ui);
     this.sim.onFrame((f) => {
       if (this.sim.paused !== this.hud.paused) this.hud.syncPaused(this.sim.paused);
@@ -151,10 +164,16 @@ export class App {
     this.engine.onFrame((dt, time) => {
       sharedUniforms.uTime.value = time;
       this.rig.update(dt);
-      this.env.interior = ControlRoomLive.contains(this.engine.camera.position);
+      const cp = this.engine.camera.position;
+      // Innenbeleuchtung in der Warte und im Sicherheitsbehälter (Kugel r = 28 m um y = 24 m)
+      this.env.interior = ControlRoomLive.contains(cp) || Math.hypot(cp.x, cp.y - 24, cp.z) < 27.5;
       this.env.update(dt, time);
       this.updateNightLights();
       this.view.update(dt, this.engine.camera);
+      this.coreViz.update(dt, this.sim.frame);
+      this.engine.renderer.getDrawingBufferSize(this.bufSize);
+      this.flowViz.update(dt, this.sim.frame, this.engine.camera, this.bufSize.y);
+      this.plumes.update(dt, this.sim.frame);
       if (!this.leitstand.visible) {
         this.crLive.tick(dt, this.engine.camera.position, this.boardData());
         this.updateControlRoomPick(dt);
@@ -196,6 +215,8 @@ export class App {
       m.emissiveIntensity = (m.userData.baseEmissive as number) * (0.08 + 0.92 * nf);
     }
     this.mats.get('window').emissiveIntensity = 1.1 * nf;
+    // Schwaden nachts dunkler (nur vom Streulicht beleuchtet)
+    this.plumes.setLight(new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.1, 0.12, 0.16), nf));
   }
 
   // ───────── 3D-Warte: Live-Tafeln und Anklicken ─────────
@@ -238,6 +259,7 @@ export class App {
       const r = canvas.getBoundingClientRect();
       this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       this.pointerInside = true;
+      this.pointerPx.set(e.clientX, e.clientY);
     });
     canvas.addEventListener('pointerleave', () => {
       this.pointerInside = false;
@@ -247,6 +269,7 @@ export class App {
       down = [e.clientX, e.clientY];
       wasLocked = document.pointerLockElement === canvas;
       this.pointerDown = true;
+      if (this.rig.touring) this.rig.stopTour(); // eigene Kamerabewegung beendet die Tour
     });
     window.addEventListener('pointerup', () => (this.pointerDown = false));
     canvas.addEventListener('pointerup', (e) => {
@@ -276,6 +299,7 @@ export class App {
       if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
       else if (e.code === 'Escape' && document.body.classList.contains('photo-mode')) this.setPhotoMode(false);
       else if (e.code === 'KeyP' && document.body.classList.contains('photo-mode')) this.savePhoto();
+      else if (e.code === 'Escape' && this.rig.touring) this.rig.stopTour();
       else if (e.code === 'Escape' && this.picker.selected) this.select(null);
     });
     window.addEventListener('keydown', (e) => {
@@ -313,12 +337,26 @@ export class App {
   private initViz(ui: HTMLElement): void {
     this.view = new ViewController(this.plant.model);
     this.picker = new Picker(this.plant.model, this.view, this.engine.scene);
-    this.view.onChange(() => this.picker.syncHelpers());
+    this.coreViz = new CoreViz(this.plant.model);
+    const lvl = this.engine.quality.level;
+    this.flowViz = new FlowViz(this.plant.model, this.engine.scene, lvl === 'low' ? 0.5 : lvl === 'medium' ? 0.75 : 1);
+    this.plumes = new Plumes(this.plant.model, this.engine.scene, lvl === 'low' ? 160 : lvl === 'medium' ? 280 : 420);
+    this.legend = new CoreLegend(ui);
+    this.view.onChange(() => {
+      this.picker.syncHelpers();
+      const st = this.view.state;
+      if (st.core !== this.coreViz.mode) this.coreViz.setMode(st.core);
+      this.coreViz.setFuelDetail(st.fuelDetail);
+      this.flowViz.setFlow(st.flow);
+      this.flowViz.setPipeTemp(st.pipeTemp);
+      this.legend.setMode(st.core);
+      this.legend.setPipes(st.flow || st.pipeTemp);
+    });
     this.viewPanel = new ViewPanel(ui, {
       view: this.view,
       onPreset: (p) => this.applyPreset(p),
-      tours: [],
-      onTour: () => {},
+      tours: TOURS.map((x) => ({ id: x.id, title: x.title })),
+      onTour: (id) => this.startTour(id),
       onPhoto: () => this.setPhotoMode(true),
       onVisibility: (v) => this.viewBtn && setClass(this.viewBtn, 'on', v),
     });
@@ -326,6 +364,49 @@ export class App {
       onFocus: (c) => this.focusComponent(c),
       onClose: () => this.select(null),
     });
+  }
+
+  private tourCaption: Bilingual | null = null;
+  startTour(id: string): void {
+    const def = TOURS.find((x) => x.id === id);
+    if (!def) return;
+    this.viewPanel.toggle(false);
+    this.select(null);
+    this.rig.playTour(buildTourStops(def, this.plant.model, this.engine.camera.fov, (v) => this.view.apply(v)));
+  }
+
+  private initTourUi(): void {
+    const el = this.hud.tourCaption;
+    this.rig.on('tourCaption', (c) => {
+      this.tourCaption = c;
+      this.renderTourCaption();
+    });
+    this.rig.on('tourEnd', () => {
+      this.tourCaption = null;
+      el.style.display = 'none';
+      this.view.reset();
+    });
+    el.classList.add('photo-keep');
+  }
+
+  private renderTourCaption(): void {
+    const el = this.hud.tourCaption;
+    const c = this.tourCaption;
+    if (!c) {
+      el.style.display = 'none';
+      return;
+    }
+    const [i, n] = this.rig.tourProgress;
+    el.replaceChildren(
+      h('div', {}, tr(c)),
+      h(
+        'div',
+        { class: 'tour-ctrl' },
+        h('span', { class: 'dim small' }, `${i}/${n}`),
+        h('button', { class: 'chip', onclick: () => this.rig.stopTour() }, t('view.tourStop')),
+      ),
+    );
+    el.style.display = '';
   }
 
   private pickAtPointer(): PlantComponent | null {
@@ -344,6 +425,13 @@ export class App {
     }
     this.picker.setHover(this.pickAtPointer());
     this.engine.renderer.domElement.style.cursor = this.picker.hover ? 'pointer' : '';
+    // Tooltip über einer Heatmap-Zelle
+    const hit = this.picker.lastHit;
+    if (hit && hit.object === this.coreViz.heat && hit.instanceId !== undefined) {
+      const c = this.coreViz.cell(hit.instanceId);
+      const dz = (RPV.coreTop - RPV.coreBottom) / this.coreViz.nz;
+      this.legend.showCell(this.pointerPx.x, this.pointerPx.y, c.assembly, c.node * dz, (c.node + 1) * dz, c.value);
+    } else this.legend.hideCell();
   }
 
   select(c: PlantComponent | null): void {
@@ -383,7 +471,9 @@ export class App {
       this.view.apply({ clip: { x: off('x'), y: off('y'), z: off('z') } });
       return;
     }
-    this.view.apply({ clip: { x: off('x'), y: off('y'), z: { on: true, pos: 0, flip: false } }, xray: 0, explode: 0, fuelDetail: p === 'fa' || this.view.state.fuelDetail });
+    // BE-Vorlage: Schnitt genau durch eine Stabreihe der Mittelreihe (Stabteilung 12,7 mm), damit die UO₂-Tabletten sichtbar werden
+    const pos = p === 'fa' ? -0.00635 : 0;
+    this.view.apply({ clip: { x: off('x'), y: off('y'), z: { on: true, pos, flip: false } }, xray: 0, explode: 0, fuelDetail: p === 'fa' || this.view.state.fuelDetail });
     const dir = new THREE.Vector3(0.45, 0.35, 1);
     if (p === 'rb') this.rig.focusOn(new THREE.Vector3(0, 18, 0), 30, { dir });
     else if (p === 'rpv') this.rig.focusOn(new THREE.Vector3(0, 11, 0), 7.5, { dir });
@@ -432,6 +522,8 @@ export class App {
         this.plant.model.relabel();
         this.viewPanel.relabel();
         this.info.relabel(this.sim.frame);
+        this.legend.relabel();
+        this.renderTourCaption();
         this.crTarget = null;
         break;
       case 'sound':
