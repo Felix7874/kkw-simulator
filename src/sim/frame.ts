@@ -1,6 +1,6 @@
 import { PLANT, POISONS } from './core/constants';
 import { BANK_IDS, BANK_RODS, type BankId } from './core/coreLayout';
-import type { PlantState, BoronMode, TurbineMode, ScenarioMetrics } from './state';
+import type { PlantState, BoronMode, TurbineMode, ScenarioMetrics, SessionState } from './state';
 import { N_LOOPS } from './state';
 import { CORE0, DC, UP, VOL } from './thermal/rcs';
 import { ECCS } from './safety/eccs';
@@ -131,6 +131,8 @@ export interface SimFrame {
     isolated: boolean;
   };
   scenario: { id: string; t0: number; done: number; metrics: ScenarioMetrics };
+  /** Übungssitzung (Kopie, M7) */
+  session: SessionState;
   secondary: { headerPressureBar: number; condenserMbar: number; cwPumps: number; vacuumPumps: boolean; fwPumps: boolean[]; startupPump: boolean; fwHeaderBar: number; tFw: number; efw: boolean[]; bypass: number; bypassFlow: number; tCwIn: number };
   elec: { gridOk: boolean; reserveOk: boolean; normalBus: boolean; island: boolean; ebus: boolean[]; diesel: number[]; dieselTimer: number[]; dieselAuto: boolean[]; dieselFail: boolean[]; battery: number[]; /** Restzeit bis Reparatur gestörter Diesel möglich [s]; −1 = keine Störung */ dieselRepairIn: number };
   turbine: {
@@ -153,6 +155,7 @@ export interface SimFrame {
   ctrl: {
     rodAuto: boolean;
     rodBlock: boolean;
+    rodSeq: boolean;
     lAuto: boolean;
     rodBank: string;
     rodSel: number;
@@ -344,6 +347,7 @@ export function buildFrame(st: PlantState): SimFrame {
       isolated: cn.isolated,
     },
     scenario: { id: st.scenario.id, t0: st.scenario.t0, done: st.scenario.done, metrics: { ...st.scenario.metrics } },
+    session: { ...st.session, stepT: st.session.stepT.slice(), score: { ...st.session.score, p1Last: { ...st.session.score.p1Last } } },
     secondary: {
       headerPressureBar: sec.pHeader * 10,
       condenserMbar: sec.pCond * 1e4,
@@ -391,6 +395,7 @@ export function buildFrame(st: PlantState): SimFrame {
     ctrl: {
       rodAuto: ct.rodAuto,
       rodBlock: ct.rodBlock,
+      rodSeq: ct.rodSeq,
       lAuto: ct.lAuto,
       rodBank: ct.rodBank,
       rodSel: ct.rodSel,

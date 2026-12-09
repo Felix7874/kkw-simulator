@@ -24,7 +24,9 @@ export type MalfId =
   | 'rodRunaway'
   | 'rodDrop'
   | 'porvStuck'
-  | 'turbineTrip';
+  | 'turbineTrip'
+  | 'fwPumpTrip'
+  | 'cwPumpTrip';
 
 export interface Malf {
   id: MalfId;
@@ -142,6 +144,12 @@ export function applyMalf(st: PlantState, m: Malf, events: SimEvent[]): void {
       break;
     case 'turbineTrip':
       turbineTrip(st, 'scenario', events);
+      break;
+    case 'fwPumpTrip':
+      st.sec.fwPumps[Math.max(0, Math.min(2, m.idx ?? 0))] = 0;
+      break;
+    case 'cwPumpTrip':
+      st.sec.cwPumps = Math.max(0, st.sec.cwPumps - (m.value ?? 1));
       break;
   }
   events.push({ t: st.t, code: 'malf', sev: 2, detail: m.id });

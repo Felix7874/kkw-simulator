@@ -12,6 +12,7 @@ export type Command =
   | { type: 'rodAuto'; on: boolean }
   | { type: 'lAuto'; on: boolean }
   | { type: 'rodMove'; bank: BankId | 'none' | 'rod'; dir: number; rod?: number }
+  | { type: 'rodSeq'; on: boolean }
   | { type: 'boron'; mode: BoronMode; rate?: number; target?: number }
   | { type: 'pzrPressAuto'; on: boolean }
   | { type: 'pzrPressSp'; bar: number }

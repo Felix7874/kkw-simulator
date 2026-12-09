@@ -17,6 +17,7 @@ import { breakFlux } from './safety/breaks';
 import { containmentStep } from './safety/containment';
 import { eccsStep, mobileFeedFor, newInjection } from './safety/eccs';
 import { applyMalf, DIESEL_REPAIR_S, scenarioStep, updateMetrics } from './scenarios';
+import { sessionStep } from './session';
 import { siCriteria } from './safety/eccs';
 
 /**
@@ -200,6 +201,7 @@ export class Plant {
     protectionStep(st, this.events);
     alarmsStep(st, this.events);
     updateMetrics(st, dt);
+    sessionStep(st, dt, this.events);
     st.t += dt;
     st.steps++;
   }
@@ -249,7 +251,15 @@ export class Plant {
       case 'lAuto':
         ct.lAuto = c.on;
         break;
+      case 'rodSeq':
+        ct.rodSeq = c.on;
+        if (!c.on) {
+          ct.rodBank = 'none';
+          ct.rodDir = 0;
+        }
+        break;
       case 'rodMove':
+        ct.rodSeq = false;
         ct.rodBank = c.bank;
         if (c.rod !== undefined) ct.rodSel = clamp(Math.round(c.rod), 0, RODS.length - 1);
         ct.rodDir = clamp(Math.round(c.dir), -1, 1);

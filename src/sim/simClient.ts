@@ -1,6 +1,6 @@
 import type { Command } from './commands';
 import type { SimFrame, TrendPoint } from './frame';
-import type { FromWorker, ToWorker } from './protocol';
+import type { FromWorker, StartOptions, ToWorker } from './protocol';
 import type { SimEvent } from './safety/protection';
 import type { PlantState } from './state';
 
@@ -20,7 +20,7 @@ export class SimClient {
   private frameL: Listener<SimFrame>[] = [];
   private eventL: Listener<SimEvent>[] = [];
   private readyL: Listener<string>[] = [];
-  private savedResolve: ((s: PlantState) => void) | null = null;
+  private savedResolve: ((s: PlantState) => void)[] = [];
 
   constructor() {
     this.worker = new Worker(new URL('./worker/sim.worker.ts', import.meta.url), { type: 'module' });
@@ -60,10 +60,11 @@ export class SimClient {
         this.trendLong.length = 0;
         for (const l of this.readyL) l(m.scenario);
         break;
-      case 'saved':
-        this.savedResolve?.(m.state);
-        this.savedResolve = null;
+      case 'saved': {
+        const rs = this.savedResolve.splice(0);
+        for (const r of rs) r(m.state);
         break;
+      }
       case 'error':
         console.error('Simulation:', m.message);
         break;
@@ -88,8 +89,8 @@ export class SimClient {
     this.readyL.push(l);
   }
 
-  start(scenario: string): void {
-    this.send({ kind: 'init', scenario });
+  start(scenario: string, opts?: StartOptions): void {
+    this.send({ kind: 'init', scenario, opts });
   }
   load(state: PlantState): void {
     this.send({ kind: 'load', state });
@@ -111,7 +112,7 @@ export class SimClient {
   }
   save(): Promise<PlantState> {
     return new Promise((res) => {
-      this.savedResolve = res;
+      this.savedResolve.push(res);
       this.send({ kind: 'save' });
     });
   }

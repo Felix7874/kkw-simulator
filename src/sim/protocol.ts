@@ -1,11 +1,17 @@
 import type { Command } from './commands';
 import type { SimFrame, TrendPoint } from './frame';
 import type { SimEvent } from './safety/protection';
-import type { PlantState } from './state';
+import type { PlantState, SessionMode } from './state';
+
+/** Übungsoptionen beim Start (M7) */
+export interface StartOptions {
+  mode?: SessionMode;
+  difficulty?: 1 | 2 | 3;
+}
 
 /** Nachrichten UI → Worker */
 export type ToWorker =
-  | { kind: 'init'; scenario: string }
+  | { kind: 'init'; scenario: string; opts?: StartOptions }
   | { kind: 'load'; state: PlantState }
   | { kind: 'cmd'; cmd: Command }
   | { kind: 'rate'; rate: number }

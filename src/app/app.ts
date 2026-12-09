@@ -24,6 +24,8 @@ import { ViewController, type Axis } from '../render/viz/viewController';
 import { Picker } from '../render/viz/picking';
 import { ViewPanel, type ClipPreset } from '../ui/viewPanel';
 import { ScenarioPanel } from '../ui/scenarioPanel';
+import { SavePanel } from '../ui/savePanel';
+import type { LogEntry } from './shiftLog';
 import { InfoPanel } from '../ui/infoPanel';
 import { liveRows } from '../ui/liveValues';
 import type { PlantComponent } from '../render/plant/plantModel';
@@ -65,6 +67,9 @@ export class App {
   viewPanel!: ViewPanel;
   scenarios!: ScenarioPanel;
   private scnBtn!: HTMLButtonElement;
+  saves!: SavePanel;
+  /** Schichtbuch eines geladenen Spielstands (wird nach „ready“ wiederhergestellt) */
+  private pendingLog: LogEntry[] | null = null;
   info!: InfoPanel;
   coreViz!: CoreViz;
   flowViz!: FlowViz;
@@ -150,6 +155,10 @@ export class App {
     this.sim.onReady(() => {
       this.annun.reset();
       this.log.clear();
+      if (this.pendingLog) {
+        this.log.restore(this.pendingLog);
+        this.pendingLog = null;
+      }
     });
     this.sim.start('hfp');
 
@@ -299,6 +308,12 @@ export class App {
       }
     });
     window.addEventListener('keydown', (e) => {
+      // Strg+S: Spielstände (auch im Leitstand)
+      if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        e.preventDefault();
+        this.saves.open();
+        return;
+      }
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || this.leitstand.visible) return;
       if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
       else if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey) this.scenarios.toggle();
@@ -369,12 +384,21 @@ export class App {
       },
     });
     this.scenarios = new ScenarioPanel(ui, {
-      start: (id) => this.sim.start(id),
+      start: (id, opts) => this.sim.start(id, opts),
+      openPage: (id) => this.leitstand.open(id),
       send: (c) => this.send(c),
       log: this.log,
       onVisibility: (v) => {
         if (this.scnBtn) setClass(this.scnBtn, 'on', v);
         if (v && this.viewPanel.visible) this.viewPanel.toggle(false);
+      },
+    });
+    this.saves = new SavePanel({
+      snapshot: () => this.sim.save(),
+      log: () => this.log.entries,
+      load: (rec) => {
+        this.pendingLog = rec.log;
+        this.sim.load(rec.state);
       },
     });
     this.info = new InfoPanel(ui, {
@@ -577,7 +601,8 @@ export class App {
     this.lsButton = h('button', { title: `${t('ls.title')} (L)`, onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
     this.viewBtn = h('button', { title: t('view.shortcut'), onclick: () => this.viewPanel.toggle() }, h('span', { class: 'ico' }, '◩'), h('span', { 'data-i18n': 'menu.view' }, t('menu.view')));
     this.scnBtn = h('button', { title: `${t('scn.title')} (N)`, onclick: () => this.scenarios.toggle() }, h('span', { class: 'ico' }, '⚠'), h('span', { 'data-i18n': 'scn.short' }, t('scn.short')));
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn, this.scnBtn);
+    const saveBtn = h('button', { title: `${t('save.title')} (Strg+S)`, onclick: () => this.saves.open() }, h('span', { class: 'ico' }, '💾'), h('span', { 'data-i18n': 'save.short' }, t('save.short')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn, this.scnBtn, saveBtn);
     ui.append(this.toolbar);
     this.rig.on('mode', (m) => {
       (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));

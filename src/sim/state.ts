@@ -267,6 +267,8 @@ export interface ControlState {
   rodBank: BankId | 'none' | 'rod';
   rodSel: number;
   rodDir: number;
+  /** Folgesteuerung: Abschaltgruppen S1–S4, dann L nacheinander ausfahren (Anfahren) */
+  rodSeq: boolean;
   rodDemandSpeed: number;
   tRef: number;
   tavgErrFilt: number;
@@ -418,6 +420,60 @@ export interface ScenarioMetrics {
   massLost: number;
 }
 
+/**
+ * Bewertungskennwerte einer Übung (M7): laufend integriert ab Sitzungsbeginn, rein aus dem
+ * Anlagenzustand (deterministisch, wird mit Spielständen gespeichert).
+ */
+export interface ScoreMetrics {
+  /** bewertete Zeit (s); davon Leistungsbetrieb (Generator am Netz, Reaktor > 5 %) */
+  t: number;
+  tPower: number;
+  /** Integrale im Leistungsbetrieb: |T_mittel − T_ref| (K·s), |p − p_soll| (bar·s), mittlere |DE-Niveau − Soll| (%·s) */
+  tavgDev: number;
+  pDev: number;
+  sgDev: number;
+  /** Anzahl RESA, Turbinenschnellschlüsse, Prio-1-Meldungen (Anstiege) */
+  trips: number;
+  turbineTrips: number;
+  p1Alarms: number;
+  /** Zeit mit ansprechenden Sicherheitsventilen (DH oder FD, s), aktiver Ausfahrsperre (s), Überleistung > 105 % (s) */
+  safetyValveS: number;
+  rodBlockS: number;
+  overPowerS: number;
+  /** kürzeste positive Reaktorperiode (s), max. Brennstofftemperatur (°C), min. DNBR (bei P > 5 %) */
+  periodMin: number;
+  tFuelMax: number;
+  mdnbrMin: number;
+  /** erzeugte elektrische Energie (MWh) */
+  energyMWh: number;
+  /** Merker für Flankenerkennung (vorheriger Zustand) */
+  prevTrip: number;
+  prevTurbTrip: number;
+  /** Prio-1-Meldungen: letzter Zeitpunkt „aktiv“ je Meldung (Entprellung: erneutes Kommen zählt erst nach 30 s) */
+  p1Last: Record<string, number>;
+}
+
+/** Übungsmodus: frei, geführt (Checkliste mit Hinweisen) oder Experte (ohne Checkliste) */
+export type SessionMode = 'free' | 'guided' | 'expert';
+
+export interface SessionState {
+  mode: SessionMode;
+  /** Schwierigkeitsgrad 1 Einsteiger, 2 Fortgeschritten, 3 Experte */
+  difficulty: 1 | 2 | 3;
+  /** Beginn der Bewertung (s Simulationszeit) */
+  t0: number;
+  /** Prozedur ('' = keine), aktueller Schritt, Haltezeit im Schritt (s), Abschlusszeitpunkte je Schritt (s, −1 offen) */
+  proc: string;
+  step: number;
+  hold: number;
+  stepT: number[];
+  /** Ziel erreicht (s Simulationszeit, −1 offen) */
+  done: number;
+  /** bereits ausgelöste Zusatzstörungen (Bitmaske) */
+  disturb: number;
+  score: ScoreMetrics;
+}
+
 export interface PlantState {
   /** Simulationszeit (s) */
   t: number;
@@ -434,6 +490,8 @@ export interface PlantState {
   prot: ProtectionState;
   /** Szenario: Kennung, Zeitpunkt der Störung (s), angewendete Ereignisse, freie Merker, Auswertung */
   scenario: { id: string; t0: number; done: number; flags: Record<string, number>; metrics: ScenarioMetrics };
+  /** Übungssitzung: Modus, Schwierigkeit, Checklisten-Fortschritt, Bewertung (M7) */
+  session: SessionState;
   /** Zufallszustand (deterministisches Messrauschen) */
   seed: number;
 }
@@ -666,6 +724,7 @@ export function createEmptyState(): PlantState {
     rodBank: 'none',
     rodSel: 0,
     rodDir: 0,
+    rodSeq: false,
     rodDemandSpeed: 0,
     tRef: 0,
     tavgErrFilt: 0,
@@ -726,8 +785,36 @@ export function createEmptyState(): PlantState {
     ctrl,
     prot,
     scenario: { id: 'free', t0: -1, done: 0, flags: {}, metrics: newMetrics() },
+    session: newSession(),
     seed: 12345,
   };
+}
+
+export function newScore(): ScoreMetrics {
+  return {
+    t: 0,
+    tPower: 0,
+    tavgDev: 0,
+    pDev: 0,
+    sgDev: 0,
+    trips: 0,
+    turbineTrips: 0,
+    p1Alarms: 0,
+    safetyValveS: 0,
+    rodBlockS: 0,
+    overPowerS: 0,
+    periodMin: 1e9,
+    tFuelMax: 0,
+    mdnbrMin: 99,
+    energyMWh: 0,
+    prevTrip: 0,
+    prevTurbTrip: 0,
+    p1Last: {},
+  };
+}
+
+export function newSession(): SessionState {
+  return { mode: 'free', difficulty: 1, t0: 0, proc: '', step: 0, hold: 0, stepT: [], done: -1, disturb: 0, score: newScore() };
 }
 
 export function newMetrics(): ScenarioMetrics {

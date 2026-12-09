@@ -25,6 +25,7 @@ export const CTRL = {
   ROD_FRAC_SPEED: PLANT.ROD_SPEED / PLANT.ROD_STROKE,
   /** Stab-Ausfahrsperre unterhalb dieser Reaktorperiode (s) – Annahme */
   PERIOD_BLOCK: 20,
+  PERIOD_RELEASE: 40,
   /** Totzone mit Hysterese (K), Fehler für volle Fahrgeschwindigkeit (K), Gewicht Leistungsfehlanpassung (K je 100 %) */
   TAVG_DB_ON: 0.6,
   TAVG_DB_OFF: 0.2,
@@ -63,6 +64,8 @@ export function turbineLoad(st: PlantState): number {
   return clamp(st.sec.wTurbine / SEC.W_NOM, 0, 1.1);
 }
 
+const SEQ: BankId[] = ['S1', 'S2', 'S3', 'S4', 'L'];
+
 function moveBank(st: PlantState, bank: BankId, v: number, dt: number, lo = 0, hi = 1): void {
   for (const r of BANK_RODS[bank]) {
     if (st.core.rodStuck[r] || st.core.rodDrop[r] >= 0) continue;
@@ -90,8 +93,24 @@ export function rodControl(st: PlantState, dt: number): void {
   // Ausfahrsperre bei kurzer Reaktorperiode (Anfahrbereich): verhindert, dass Hand- oder Automatik-
   // fahren die Periode weiter verkürzt (Annahme: Sperre unterhalb 20 s; RESA erst bei 10 s).
   // Eine Fehlfahrt der Stabsteuerung (Szenario) wirkt an der Sperre vorbei.
-  const block = c.period > 0 && c.period < CTRL.PERIOD_BLOCK && c.n < 0.2 && st.scenario.flags.rodRunaway !== 1;
-  ct.rodBlock = block;
+  // Sperre mit Hysterese: kommt unter 20 s, geht erst über 40 s (sonst „taktet“ das Ausfahren an der
+  // Grenze und die Reaktivität wächst in kleinen Schritten weiter)
+  const lowPower = c.n < 0.2 && st.scenario.flags.rodRunaway !== 1;
+  if (!lowPower || !(c.period > 0) || c.period > CTRL.PERIOD_RELEASE) ct.rodBlock = false;
+  else if (c.period < CTRL.PERIOD_BLOCK) ct.rodBlock = true;
+  const block = ct.rodBlock;
+  // Folgesteuerung Anfahren: erste noch nicht gezogene Gruppe der Reihe S1 → S4 → L ausfahren
+  if (ct.rodSeq) {
+    const next = SEQ.find((b) => BANK_RODS[b].some((r) => c.rods[r] > 0 && !c.rodStuck[r] && c.rodDrop[r] < 0));
+    if (next) {
+      ct.rodBank = next;
+      ct.rodDir = -1;
+    } else {
+      ct.rodSeq = false;
+      ct.rodBank = 'none';
+      ct.rodDir = 0;
+    }
+  }
   // Handfahren hat Vorrang
   if (ct.rodBank === 'rod' && ct.rodDir !== 0) {
     if (block && ct.rodDir < 0) {
@@ -110,6 +129,12 @@ export function rodControl(st: PlantState, dt: number): void {
     }
     moveBank(st, ct.rodBank, ct.rodDir * vmax, dt);
     ct.rodDemandSpeed = ct.rodDir;
+    // Endlage erreicht: Fahrbefehl beenden (Selbsthaltung / Folgesteuerung)
+    const end = BANK_RODS[ct.rodBank].every((r) => c.rodStuck[r] || c.rodDrop[r] >= 0 || (ct.rodDir < 0 ? c.rods[r] <= 0 : c.rods[r] >= 1));
+    if (end && !ct.rodSeq && st.scenario.flags.rodRunaway !== 1) {
+      ct.rodBank = 'none';
+      ct.rodDir = 0;
+    }
     return;
   }
   if (ct.rodAuto) {

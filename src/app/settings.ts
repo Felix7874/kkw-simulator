@@ -4,11 +4,14 @@ export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 export type Lang = 'de' | 'en';
 export type Difficulty = 'learn' | 'normal' | 'hardcore';
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'fog';
+export type SessionPref = 'guided' | 'expert';
 
 export interface Settings {
   lang: Lang;
   quality: QualityLevel | 'auto';
   difficulty: Difficulty;
+  /** Übungsmodus: geführt (Checkliste mit Hinweisen) oder Experte (ohne Checkliste) */
+  sessionMode: SessionPref;
   timeOfDay: number; // Stunden 0..24
   autoTimeOfDay: boolean; // Tageszeit folgt Simulationszeit
   weather: Weather;
@@ -24,6 +27,7 @@ const DEFAULTS: Settings = {
   lang: 'de',
   quality: 'auto',
   difficulty: 'learn',
+  sessionMode: 'guided',
   timeOfDay: 15.5,
   autoTimeOfDay: false,
   weather: 'clear',
@@ -76,3 +80,8 @@ class SettingsStore extends Emitter<{ change: { key: keyof Settings; settings: S
 }
 
 export const settings = new SettingsStore();
+
+/** Schwierigkeitsgrad als Zahl für den Simulationskern (1 Einsteiger … 3 Experte) */
+export function difficultyLevel(d: Difficulty = settings.get('difficulty')): 1 | 2 | 3 {
+  return d === 'hardcore' ? 3 : d === 'normal' ? 2 : 1;
+}

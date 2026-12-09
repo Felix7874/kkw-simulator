@@ -11,7 +11,7 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 | M4 | Leitwarte & Bedienelemente | 2D-Leitstand mit Mimik, Instrumenten, Schaltern mit Schutzklappe, Annunciator mit Priorität/Quittierung/Blinken, Alarmliste, Schichtbuch, Bandschreiber; Steuerstäbe einzeln/Bank/Gruppe, Bor, Pumpen, Ventile, Turbine, Generator-Sync, Netzschalter, Diesel; 3D-Leitwarte mit Live-Bildschirmen | ☑ |
 | M5 | Visualisierungen | X-Ray (stufenlos), Schnittebenen X/Y/Z inkl. BE-Detail bis Brennstab, Explosionsansicht mit Hover-Labels, Ebenen-Manager, Heatmaps (BE, Leitungen), Strömungspartikel, Neutronenfluss radial/axial, Void, Xenon; Komponenten-Infopanel; Fokusfahrten, Touren, Foto-Modus; Tag/Nacht & Wetter; Kühlturm-Dampf, Wasser, Tscherenkow-Bloom | ☑ |
 | M6 | Sicherheitssysteme & Störfälle | RESA (alle Kriterien, Verriegelungen), STEW, Notkühlung, Frischdampf-Absperrung, Notstrom (Dieselstart, Lastaufschaltung), H₂-Rekombinatoren, Venting; Szenarien: Turbinenschnellschluss, Notstromfall, kleines/großes Leck, HKMP-Ausfall, DE-Heizrohrleck, Steuerstab-Fehlfahrt, Speisewasserverlust, Station Blackout – je mit Lernziel, Timeline, Auswertung | ☑ |
-| M7 | Geführter Modus, Bewertung, Speichern/Laden | Anfahren (kalt/heiß → kritisch → Sync → Volllast) mit Checkliste, Experten-Modus, Schwierigkeitsgrade, Score (Sicherheit/Effizienz/Stabilität), lokales Ranking, IndexedDB-Spielstände, Datei-Export/-Import | ☐ |
+| M7 | Geführter Modus, Bewertung, Speichern/Laden | Anfahren (heiß unterkritisch → kritisch → Sync → Volllast) mit Checkliste, Experten-Modus, Schwierigkeitsgrade, Score (Sicherheit/Effizienz/Stabilität), lokales Ranking, IndexedDB-Spielstände, Datei-Export/-Import | ☑ |
 | M8 | Polish, Performance, Sound, Barrierefreiheit, Deployment | Prozeduraler Sound, Tastaturbedienung/ARIA/Kontraste, Performance-Feinschliff, GitHub-Pages-Workflow (nicht ausgelöst), README | ☐ |
 
 ## Ergebnis M4 (Kurzfassung)
@@ -58,6 +58,27 @@ Jeder Meilenstein endet lauffähig, selbst getestet (Dev-Server + Playwright-Scr
 - 11 neue Tests (`tests/safety.test.ts`), alle Szenarien headless geprüft. Bekannte Grenze: Spitzen-
   Hüllrohrtemperatur beim 2F-Bruch wird mangels Phasentrennung unterschätzt (dokumentiert in
   `docs/SOURCES.md` 5c und im Infopanel).
+
+## Ergebnis M7 (Kurzfassung)
+
+- Neuer Ausgangszustand „heiß unterkritisch“ (alle Bänke eingefahren, 1 657 ppm). Geführte Übung
+  „Anfahren → Volllast“ mit 12 automatisch abgehakten Schritten, Hinweisen und Sprung ins Leitstand-Bild;
+  der Fortschritt liegt im Anlagenzustand (Zurückspulen und Spielstände nehmen ihn mit), nach RESA beginnt
+  die Checkliste von vorn.
+- Stabsteuerung: Folgesteuerung S1–S4/L, Selbsthaltung mit Endlagen-Halt, Ausfahrsperre (Periode < 20 s,
+  Hysterese bis 40 s). Stabregelung im unteren Leistungsbereich gedämpft (Gesamtdampf als Bezug,
+  Periodenglied) – ohne das war das Anfahren nicht stabil machbar. AO-Meldung leistungsabhängig.
+- Übungsmodus Geführt/Experte, 3 Schwierigkeitsgrade (Toleranzen, Zusatzstörungen Speisepumpe bzw.
+  Kühlwasserpumpen, Punktefaktor); Bewertung Sicherheit/Stabilität/Effizienz aus deterministischen
+  Kennwerten, live in der Lauf-Anzeige und als Auswertung mit Abzügen, auch für die Störfall-Szenarien.
+- Lokale Rangliste (localStorage, beste 20 je Übung; Eintrag erst nach Erreichen des Ziels bzw. der
+  Mindestdauer).
+- Spielstände in IndexedDB (Zustand + Metadaten + Schichtbuch), Datei-Export/-Import `*.kkwsave.json` mit
+  strenger Prüfung. `Strg+S` öffnet den Dialog.
+- Tests: 9 neue (`tests/session.test.ts`, `tests/savegames.test.ts`), u. a. komplettes Anfahren bis Volllast
+  headless; Browser-Test von Speichern → Export → Import → Laden. Hinweis: IndexedDB ist in der
+  Test-Sandbox sehr langsam (≈ 2 s je Schreibvorgang auch auf leerer Seite); die Oberfläche zeigt daher
+  „Speichere …/Lade …“ an.
 
 ## Zusatz-Features (nach M8, in dieser Reihenfolge)
 

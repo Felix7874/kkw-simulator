@@ -1,6 +1,7 @@
 import type { Command } from '../sim/commands';
 import type { SimEvent } from '../sim/safety/protection';
-import { t, fmt } from './i18n';
+import { t, tr, fmt } from './i18n';
+import { PROCEDURE_TEXT } from './procedureText';
 
 /**
  * Schichtbuch: protokolliert Bedienhandlungen, Ereignisse und eigene Notizen mit Simulationszeit.
@@ -49,13 +50,25 @@ export class ShiftLog {
     this.entries.length = 0;
   }
 
+  /** Einträge eines geladenen Spielstands übernehmen */
+  restore(entries: LogEntry[]): void {
+    for (const e of entries) this.add({ ...e, params: e.params ? { ...e.params } : undefined });
+  }
+
   /** Eintrag als Text in der aktuellen Sprache */
   static text(e: LogEntry): string {
     if (e.kind === 'note') return e.key;
     const p: Record<string, string | number> = { ...(e.params ?? {}) };
     if (e.kind === 'event' && typeof p.d === 'string') {
-      const c = t(`cause.${p.d}`);
-      if (c !== `cause.${p.d}`) p.d = c;
+      if (e.key === 'ev.proc.step') {
+        // Checklisten-Schritt „prozedur.schritt“ → Schritttitel
+        const [pid, sid] = p.d.split('.');
+        const st = PROCEDURE_TEXT[pid]?.steps[sid];
+        if (st) p.d = tr(st.title);
+      } else {
+        const c = t(`cause.${p.d}`);
+        if (c !== `cause.${p.d}`) p.d = c;
+      }
     }
     return t(e.key, p);
   }

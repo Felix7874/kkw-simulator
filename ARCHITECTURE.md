@@ -31,7 +31,9 @@
 ```
 src/
 ├── main.ts                 Bootstrap: Engine, SimClient, UI verdrahten
-├── app/                    Anwendungszustand, Einstellungen, i18n (DE/EN), Event-Bus
+├── app/                    Anwendungszustand, Einstellungen, i18n (DE/EN), Event-Bus, Schichtbuch,
+│                           Szenario-/Übungstexte (scenarioText.ts, procedureText.ts), Kriterien (scenarioEval.ts),
+│                           Rangliste (ranking.ts, localStorage), Spielstände (savegames.ts, IndexedDB + JSON)
 ├── sim/                    ★ reine Simulation (headless-fähig)
 │   ├── core/               Konstanten (Anlagendaten), Typen, PRNG, Mathe-Helfer
 │   ├── water/              IAPWS-IF97 (Regionen 1, 2, 4) + vorberechnete Tabellen
@@ -57,9 +59,12 @@ src/
 │   │                       (alarmDefs.ts, alarms.ts); die Quittierfolge liegt in der UI
 │   ├── scenarios.ts        10 Störfall-Szenarien (Ausgangszustand, Störungen mit Zeitpunkt), Fehlerinjektion
 │   │                       (`applyMalf`), Kennwerte für die Auswertung (`updateMetrics`), deterministisch
+│   ├── session.ts          Übungssitzung (M7): Prozedur „Anfahren“ mit Schrittbedingungen, Zusatzstörungen je
+│   │                       Schwierigkeitsgrad, Bewertungskennwerte (`sessionStep`) und Score (`computeScore`)
 │   ├── plant.ts            Klasse `Plant`: Zustand + `step(dt)` + `apply(cmd)`
 │   ├── state.ts            Zustandsbaum `PlantState` (nur Daten/TypedArrays ⇒ structuredClone-fähig)
-│   ├── init.ts             Kalibrierung + stationäre Anfangszustände (Volllast, Teillast, Nulllast)
+│   ├── init.ts             Kalibrierung + stationäre Anfangszustände (Volllast, Teillast, Nulllast,
+│   │                       heiß unterkritisch)
 │   ├── commands.ts         Typisierte Bedienbefehle
 │   ├── frame.ts            Kompakter Zustands-„Frame“ + Trendpunkte für Rendering/UI
 │   ├── protocol.ts         Nachrichtentypen Hauptthread ⇄ Worker
@@ -83,8 +88,9 @@ src/
 │                           (ISA-18.1-Quittierfolge), mimic.ts (SVG-Fließbild), faceplate.ts (Bedienfenster),
 │                           widgets.ts (Schalter mit Schutzklappe, Tipptasten, Sollwertsteller, Rundinstrumente),
 │                           trendChart.ts (Linienschreiber), coreMap.ts, pages/ (9 Bilder)
-│   └── scenarioPanel.ts    Szenario-Auswahl, Lauf-Anzeige, Auswertung (Texte: app/scenarioText.ts,
-│                           Kriterien: app/scenarioEval.ts)
+│   └── scenarioPanel.ts    Übungen & Störfälle: Modus/Schwierigkeit, geführte Übungen, Szenarien, Lauf-Anzeige
+│                           mit Checkliste und Live-Bewertung, Auswertung mit Score und lokaler Rangliste
+│   └── savePanel.ts        Spielstände: speichern, laden, löschen, Datei-Export/-Import
 └── audio/                  Prozedurales Sound-Design (horn.ts: Meldehupe per WebAudio)
 tests/                      Vitest – Kernphysik & Anlagenverhalten (headless)
 ```
@@ -200,7 +206,15 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
   Gestaltung nach High-Performance-HMI: ruhige Grautöne, Farbe nur für Abweichungen; folgenschwere
   Befehle hinter Schutzklappe (4 s scharf), Stabfahren als Tipptaste (fährt nur, solange gedrückt).
   Solange der Leitstand offen ist, rendert die 3D-Szene nur mit 4 Hz und die Kamera ignoriert Tasten.
-* **Szenarien** (Taste `N`): 10 Störfälle mit Lernziel, typischem Ablauf und Handlungsschritten; Start aus
+* **Übungen** (Taste `N`): Übungsmodus „Geführt“ (Checkliste hakt Schritte automatisch ab, Hinweis zum
+  aktuellen Schritt mit Sprung ins passende Leitstand-Bild) oder „Experte“ (nur Ziel und Fortschritt,
+  Punktefaktor ×1,2); Schwierigkeit Einsteiger/Fortgeschritten/Experte (Toleranzen, Zusatzstörungen,
+  Punktefaktor). Geführte Übung „Anfahren: heiß unterkritisch → Volllast“ (12 Schritte). Bewertung live in
+  der Lauf-Anzeige und in der Auswertung (Sicherheit/Stabilität/Effizienz, Abzüge), lokale Rangliste.
+  Reaktor-Bild: Folgesteuerung S1–S4/L, Selbsthaltung mit STOPP, Lampe Ausfahrsperre.
+* **Spielstände** (Toolbar „Speichern“, `Strg+S`): Speichern im Browser, Liste mit Laden/Export/Löschen,
+  Import von `*.kkwsave.json`; beim Laden kommen Zustand, Checkliste und Schichtbuch zurück.
+* **Szenarien** (im selben Panel): 10 Störfälle mit Lernziel, typischem Ablauf und Handlungsschritten; Start aus
   definiertem Ausgangszustand, Störung nach 20 s Vorlauf. Lauf-Anzeige (unten rechts) mit Zeit seit
   Störungsbeginn; Auswertung mit Kriterien (Hüllrohrtemperatur, DNBR, Drücke, H₂, Freisetzung, …) und
   Zeitleiste aus dem Schichtbuch. Zusätzlich freie Starts (Volllast/50 %/Nulllast) und frei aufschaltbare
@@ -214,9 +228,13 @@ bilinear interpoliert; im Zweiphasengebiet exakte Hebelregel auf der Sättigungs
 
 ## 8. Persistenz
 
-* `localStorage`: Einstellungen, Sprache, Qualitätsstufe, Szenario-Ranking.
-* `IndexedDB`: Spielstände (Plant-Snapshot + Metadaten).
-* Export/Import: JSON-Datei (`*.kkwsave.json`) mit Versionsfeld.
+* `localStorage`: Einstellungen (`kkw-sim.settings.v1`, inkl. Übungsmodus/Schwierigkeit), Rangliste
+  (`kkw-sim.ranking.v1`, beste 20 je Übung), Spielername.
+* `IndexedDB` (`kkw-sim`, Stores `meta` und `data`): Spielstände = `PlantState` + Metadaten + Schichtbuch.
+  Eine Verbindung wird wiederverwendet; Listenabfragen verwerfen verspätete ältere Ergebnisse.
+* Export/Import: JSON-Datei (`*.kkwsave.json`, `kind: "kkw-sim-save"`, `version: 1`); TypedArrays als
+  `{"$ta":"f64","d":[…]}`, ∞ als `{"$n":"Infinity"}`. Import mit strenger Strukturprüfung gegen einen leeren
+  Zustand (Typen, Längen, Aufzählungen), ältere Stände werden ergänzt.
 
 ## 9. Tests
 
@@ -228,4 +246,6 @@ Notstromfall (Diesel übernehmen), Lastabwurf auf Eigenbedarf ohne RESA, Einzels
 Meldungsfreiheit bei Volllast, Turbinenhochlauf mit automatischer Synchronisation; M6 (safety.test.ts):
 Leckausströmung (Größenordnungen), Sicherheitsbehälter-Druck nach Dampfeintrag gegen Handrechnung,
 kleines/großes Leck, Heizrohrleck, Station Blackout, Speisewasserverlust, Steuerstab-Fehlfahrt,
-Turbinenschnellschluss, Determinismus der Szenarien.
+Turbinenschnellschluss, Determinismus der Szenarien; M7 (session.test.ts, savegames.test.ts): Folgesteuerung,
+Ausfahrsperre ohne RESA, geführtes Anfahren bis Volllast mit Zusatzstörung, Score-Formeln, Neustart der
+Checkliste nach RESA, verlustfreie JSON-Rundreise mit identischem Weiterlauf, Abweisen manipulierter Dateien.

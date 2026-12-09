@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 import { buildSteadyState, SCENARIO_STATES } from '../init';
 import { scenarioById } from '../scenarios';
+import { procedureById, startSession } from '../session';
 import { Plant } from '../plant';
 import { buildFrame, trendPoint, type TrendPoint } from '../frame';
-import type { FromWorker, ToWorker } from '../protocol';
+import type { FromWorker, StartOptions, ToWorker } from '../protocol';
 import type { PlantState } from '../state';
 import type { SimEvent } from '../safety/protection';
 
@@ -46,14 +47,18 @@ function dtFor(r: number): number {
   return r <= 10 ? 0.1 : r <= 100 ? 0.25 : 0.5;
 }
 
-function startScenario(id: string): void {
+function startScenario(id: string, opts: StartOptions = {}): void {
   const states = SCENARIO_STATES as Record<string, () => PlantState>;
   const def = scenarioById(id);
-  const make = def ? states[def.base] : states[id];
+  const proc = procedureById(id);
+  const make = def ? states[def.base] : proc ? states[proc.base] : states[id];
   const st = make ? make() : buildSteadyState({ power: 1 });
   st.scenario.id = id;
   // Störfall-Szenario: Störungsbeginn nach einer kurzen Phase Normalbetrieb
   if (def) st.scenario.t0 = st.t + def.delay;
+  // Übungssitzung: Bewertung ab Störungsbeginn bzw. sofort; freier Betrieb ohne Prozedur
+  const mode = def || proc ? (opts.mode === 'expert' ? 'expert' : 'guided') : 'free';
+  startSession(st, { mode, difficulty: opts.difficulty ?? 1, proc: proc?.id, t0: def ? st.scenario.t0 : st.t });
   setPlant(st);
   post({ kind: 'ready', scenario: id });
 }
@@ -142,7 +147,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   try {
     switch (m.kind) {
       case 'init':
-        startScenario(m.scenario);
+        startScenario(m.scenario, m.opts);
         break;
       case 'load':
         setPlant(m.state);

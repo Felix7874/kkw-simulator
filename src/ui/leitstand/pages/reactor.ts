@@ -4,7 +4,7 @@ import { BANK_IDS, RODS, type BankId } from '../../../sim/core/coreLayout';
 import type { SimFrame } from '../../../sim/frame';
 import type { BoronMode } from '../../../sim/state';
 import { CoreMap } from '../coreMap';
-import { Readout, Segmented, HoldButton, Stepper, GuardedButton, Switch, box, row, level } from '../widgets';
+import { Readout, Segmented, HoldButton, Stepper, GuardedButton, Switch, Lamp, box, row, level } from '../widgets';
 import type { LsContext, Page } from './page';
 
 type BankSel = BankId | 'rod';
@@ -32,6 +32,10 @@ export class ReactorPage implements Page {
   private tripState: HTMLElement;
   private lpb: Switch;
   private moving: HTMLElement;
+  private latch = false;
+  private latchSw: Switch;
+  private seqSw: Switch;
+  private blockLamp: Lamp;
 
   constructor(ctx: LsContext) {
     this.map = new CoreMap((rod) => {
@@ -83,8 +87,20 @@ export class ReactorPage implements Page {
     this.updateSelLabel();
     const move = (dir: number): void => send({ type: 'rodMove', bank: this.sel, dir, rod: this.sel === 'rod' ? this.selRod : undefined });
     const stop = (): void => send({ type: 'rodMove', bank: 'none', dir: 0 });
-    const outBtn = new HoldButton(`▲ ${t('ls.rodOut')}`, () => move(-1), stop, { cls: 'hold-out', title: t('ls.holdHint') });
-    const inBtn = new HoldButton(`▼ ${t('ls.rodIn')}`, () => move(1), stop, { cls: 'hold-in', title: t('ls.holdHint') });
+    // Selbsthaltung: Loslassen stoppt nicht, die Bank fährt bis zur Endlage oder bis STOPP
+    const release = (): void => {
+      if (!this.latch) stop();
+    };
+    const outBtn = new HoldButton(`▲ ${t('ls.rodOut')}`, () => move(-1), release, { cls: 'hold-out', title: t('ls.holdHint') });
+    const inBtn = new HoldButton(`▼ ${t('ls.rodIn')}`, () => move(1), release, { cls: 'hold-in', title: t('ls.holdHint') });
+    const stopBtn = h('button', { class: 'ls-btn', 'data-i18n': 'ls.rodStop', title: t('ls.rodStop'), onclick: stop }, t('ls.rodStop'));
+    this.latchSw = new Switch('ls.rodLatch', (on) => {
+      this.latch = on;
+      this.latchSw.update(on);
+      if (!on) stop();
+    });
+    this.seqSw = new Switch('ls.rodSeq', (on) => send({ type: 'rodSeq', on }));
+    this.blockLamp = new Lamp('ls.rodBlock');
     this.moving = h('span', { class: 'ls-move' });
     const bars = h('div', { class: 'bank-bars' });
     for (const b of BANK_IDS) {
@@ -132,7 +148,9 @@ export class ReactorPage implements Page {
           h('div', { class: 'ls-k', 'data-i18n': 'ls.bankSelect' }, t('ls.bankSelect')),
           this.bankSel.el,
           this.selLbl,
-          row(outBtn.el, inBtn.el, this.moving),
+          row(outBtn.el, inBtn.el, stopBtn, this.moving),
+          row(this.latchSw.el, this.blockLamp.el),
+          this.seqSw.el,
           bars,
           h('div', { class: 'ls-note', 'data-i18n': 'ls.rodNote' }, t('ls.rodNote')),
         ),
@@ -209,6 +227,8 @@ export class ReactorPage implements Page {
     }
     const mv = f.ctrl.rodSpeed;
     setText(this.moving, mv > 0 ? `▼ ${t('ls.moving')}` : mv < 0 ? `▲ ${t('ls.moving')}` : '');
+    this.seqSw.update(f.ctrl.rodSeq);
+    this.blockLamp.update(f.ctrl.rodBlock, 'warn');
     ro.boron.update(r.boronPpm);
     ro.makeup.update(f.ctrl.boronMode === 'auto' ? 0 : f.ctrl.boronRate);
     this.boronMode.update(f.ctrl.boronMode);

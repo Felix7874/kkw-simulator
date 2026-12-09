@@ -1112,11 +1112,220 @@ body.photo-mode #labels-layer {
 .scn-timeline li.s2 span:last-child {
   color: var(--warn);
 }
+/* ---------- Übungen (M7): Checkliste, Bewertung, Rangliste ---------- */
+.scn-mode-d {
+  margin: 2px 0 8px;
+}
+.chips[role='radiogroup'] .chip {
+  cursor: pointer;
+}
+.scn-hud-score {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.scn-hud-alert:empty {
+  display: none;
+}
+.scn-hud-alert {
+  margin: 4px 0;
+  padding: 5px 7px;
+  border: 1px solid rgba(255, 176, 32, 0.55);
+  border-radius: 4px;
+  background: rgba(255, 176, 32, 0.1);
+  font-size: 11.5px;
+}
+.scn-hud-alert .chip {
+  margin-left: 6px;
+}
+.pc-list {
+  list-style: none;
+  padding-left: 0;
+  max-height: 34vh;
+  overflow: auto;
+}
+.pc-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0 1px 18px;
+  position: relative;
+  color: var(--text-dim);
+}
+.pc-list li::before {
+  content: '○';
+  position: absolute;
+  left: 2px;
+}
+.pc-list li.done {
+  color: var(--text);
+}
+.pc-list li.done::before {
+  content: '✔';
+  color: var(--ok);
+}
+.pc-list li.cur {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pc-list li.cur::before {
+  content: '▶';
+}
+.pc-time {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+.scn-hud-hint b {
+  display: block;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+.pc-hint {
+  display: block;
+  line-height: 1.4;
+}
+.pc-open {
+  margin-top: 5px;
+  cursor: pointer;
+}
+.sc-block {
+  margin: 4px 0 8px;
+}
+.sc-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.sc-big {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+.sc-sub {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.sc-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 0;
+  font-size: 12px;
+}
+.sc-track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.sc-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.sc-v {
+  text-align: right;
+}
+.sc-ded {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.sc-ded li {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px dashed var(--line);
+  padding: 2px 0;
+}
+.sc-ded li .mono {
+  color: var(--warn);
+}
+.scn-rank-form .row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.scn-name {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font: inherit;
+  width: 180px;
+}
+.scn-rank tr.me td {
+  background: rgba(70, 200, 255, 0.12);
+}
+.scn-rank-btn {
+  margin: 8px 0 2px;
+}
+.scn-eval tr.open td.mark {
+  color: var(--text-dim);
+}
 @media (max-width: 760px) {
   .scn-hud {
     left: 10px;
     right: 10px;
     width: auto;
     bottom: 60px;
+  }
+}
+
+/* ---------- Spielstände (M7) ---------- */
+.sv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 10px;
+}
+.sv-name {
+  flex: 1 1 260px;
+  width: auto;
+}
+.sv-file {
+  display: none;
+}
+.sv-table td {
+  vertical-align: middle;
+}
+.sv-n {
+  font-weight: 600;
+}
+.sv-btns {
+  white-space: nowrap;
+  text-align: right;
+}
+.sv-btns .btn {
+  margin-left: 4px;
+  padding: 4px 9px;
+}
+.alarm-text {
+  color: var(--alarm);
+}
+@media (max-width: 760px) {
+  .sv-table thead {
+    display: none;
+  }
+  .sv-table td {
+    display: block;
+    border: none;
+    padding: 2px 4px;
+  }
+  .sv-table tr {
+    display: block;
+    border-bottom: 1px solid var(--line);
+    padding: 4px 0;
+  }
+  .sv-btns {
+    text-align: left;
   }
 }

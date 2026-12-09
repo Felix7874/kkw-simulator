@@ -347,6 +347,75 @@ Ergebnisse der Prüfläufe (headless, ohne Bedienhandlung):
 8. Zielwert des Teilabfahrens (20 bar) ist eine Annahme; die reale Fahrweise ist anlagenspezifisch.
 9. Aktivität und Dosis sind rein qualitative Lernwerte.
 
+## 5d. Anfahren, Übungen, Bewertung und Spielstände (M7) – Annahmen
+
+**Ausgangszustand „heiß unterkritisch“ (`hsb`, `src/sim/init.ts`)**
+
+| Größe | Wert im Modell | Bemerkung |
+|---|---|---|
+| Kühlmittel | 291 °C, 158 bar, 4 HKMP in Betrieb | Wärmezufuhr über die Pumpen; Aufheizen aus kaltem Zustand ist **nicht** abgebildet |
+| Steuerstäbe | alle Bänke ganz eingefahren | Abschaltgruppen S1–S4, L-Bank, D-Bank |
+| Borsäure | 1 657 ppm | kritische Konzentration bei Nulllast mit D-Bank 45 % eingefahren, ohne Xenon |
+| Reaktivität | ≈ −9 000 pcm | Neutronenfluss nur durch die Neutronenquelle (≈ 6·10⁻⁹ der Nennleistung) |
+| Speisewasser | Anfahrpumpe, Hauptspeisepumpen aus | Anfahrpumpe reicht bis ≈ 15 % Last |
+
+**Stabsteuerung beim Anfahren (`src/sim/control/control.ts`)**
+
+| Funktion | Annahme | Begründung |
+|---|---|---|
+| Folgesteuerung | zieht S1 → S2 → S3 → S4 → L nacheinander mit Nenngeschwindigkeit (≈ 195 s je Bank) | reale Anlagen ziehen die Abschaltgruppen ebenfalls automatisch; im Modell vereinfacht |
+| Selbsthaltung | Fahrbefehl bleibt bis Endlage oder STOPP stehen | Bedienkomfort im Simulator |
+| Ausfahrsperre | kommt bei Periode < 20 s, geht über 40 s, nur unter 20 % Leistung | Werte angenommen; ohne Hysterese „taktet“ das Ausfahren an der Grenze und die Reaktivität wächst weiter (Test `session.test.ts`) |
+| RESA kurze Periode | unverändert 10 s | siehe 5a |
+| Stabregelung D-Bank | Fehlanpassung jetzt gegen **gesamte Dampfabnahme** (Turbine + Umleitstation); unter 30 % Leistung zusätzlich Periodenglied 60 K·s·(1/T); Ausfahrgeschwindigkeit zwischen 80 s und 20 s Periode linear auf null | ohne diese Dämpfung pendelte die Regelung nach dem Synchronisieren zwischen 3 % und 14 % Leistung, weil Doppler- und Moderatorrückwirkung bei kleiner Leistung schwach sind |
+| AO-Meldung | ab 50 % Leistung, Band ±10 %/P (bei Volllast ±10 %) | vorher ±10 % ab 10 % Leistung – beim Anfahren mit tiefer D-Bank dauerhaft anstehend |
+
+**Geführtes Anfahren (Ergebnis des Automaten in `tests/session.test.ts`, Grad 2)**
+
+| Phase | Simulationszeit (≈) | Beobachtung |
+|---|---|---|
+| S1–S4, L ausgefahren | 0:16 h | ρ ≈ −775 pcm, weiterhin unterkritisch |
+| kritisch (D-Bank ≈ 44 %) | 0:35 h | Periode ≈ 20 s, Ausfahrsperre spricht kurz an |
+| 5–8 % Leistung, Turbine hochgefahren, synchronisiert | 1:10 h | T-mittel 293,8 °C, Umleitstation führt den Dampf ab |
+| Stabregelung AUTO, 250 MW, Speisepumpen | 1:27 h | Leistungsschwankung nach Aufschalten ±2 % (vorher ±5 %) |
+| Deborieren auf 1 610 ppm, Lastanstieg 30 MW/min | bis 2:05 h | Speisepumpen-Ausfall bei 40 % (Grad 2) → Reservepumpe |
+| Volllast 1 410 MW, 5 min stabil | 2:10 h | T-mittel 308,5/309 °C, 157–158 bar, D-Bank ≈ 13 %, AO ≈ −5 % |
+
+Ziel-Borkonzentration: ohne Deborieren ist die D-Bank bei ≈ 60 % Last ganz gezogen (Leistungsdefekt
+≈ 1 700 pcm). 1 540 ppm → D-Bank bei Volllast ≈ 40 % (AO-Meldung, Brennstofftemperatur-Meldung),
+1 625 ppm → D-Bank vor 100 % ganz gezogen, 1 610 ppm → D-Bank ≈ 13–20 %. Xenon baut sich erst über Stunden
+auf; danach muss weiter deboriert werden (nicht Teil der Übung).
+
+**Bewertung (`src/sim/session.ts`, rein rechnerisch aus Kennwerten im Anlagenzustand)**
+
+| Teilnote | Berechnung (0–100) |
+|---|---|
+| Sicherheit | 100 − 35 je RESA − 10 je Turbinenschnellschluss (nicht als RESA-Folge) − 4 je Prio-1-Meldung (max. 30; erneutes Kommen derselben Meldung zählt erst nach 30 s) − Sicherheitsventil-Zeit/6 s (max. 20) − 10 (Periode < 20 s) bzw. 20 (< 12 s) − Ausfahrsperre-Zeit/4 s (max. 15) − Überleistung-Zeit/4 s (max. 15) − 10 (DNBR < 1,5) − 10 (Brennstoff > 1 800 °C). Szenarien: Anteil erfüllter Kriterien |
+| Stabilität | 100 − (15·⟨\|ΔT-mittel\|⟩/K + 4·⟨\|Δp\|⟩/bar + 2·⟨\|ΔDE-Niveau\|⟩/%) / Toleranz; Mittel über den Leistungsbetrieb (Generator am Netz, P > 5 %); Toleranz 1,5 / 1,0 / 0,7 je Schwierigkeitsgrad |
+| Effizienz | Anfahren: 100 bis zur Richtzeit 130 min, dann linear auf 0 bei 3 × Richtzeit; unvollständig: 60 × Anteil erledigter Schritte. Freier Betrieb: erzeugte Energie / (1 410 MW × Zeit). Szenarien: keine |
+| Gesamt | 50 % Sicherheit, 25 % Stabilität, 25 % Effizienz (fehlende Teilnoten herausgerechnet) |
+| Punkte | Gesamt × 1,0 / 1,25 / 1,5 (Schwierigkeit) × 1,2 im Experten-Modus |
+
+Schwierigkeitsgrade beim Anfahren: Grad 2 – Ausfall einer Hauptspeisepumpe bei 40 % Leistung; Grad 3 –
+zusätzlich Ausfall von 2 Kühlwasserpumpen bei 70 %. Gewichte, Abzüge und Richtzeit sind didaktische
+Festlegungen ohne reales Vorbild.
+
+**Spielstände (`src/app/savegames.ts`)**: vollständiger `PlantState` (inkl. Sitzung/Checkliste) +
+Metadaten + Schichtbuch in IndexedDB; Export/Import als JSON mit `kind`/`version`, TypedArrays und ∞
+explizit kodiert. Der Import prüft Struktur, Typen, Feldlängen und Aufzählungswerte gegen einen leeren
+Zustand; unbekannte Felder werden verworfen, fehlende ergänzt. Test: Rundreise ist bitgenau, die
+Simulation läuft danach identisch weiter. Nicht gespeichert: Schreiber-Verlauf und Zurückspul-Puffer
+(beginnen nach dem Laden neu).
+
+**Modellgrenzen (M7)**
+1. Anfahren nur aus „heiß unterkritisch“; Aufheizen mit HKMP-Wärme, Druckaufbau und Entgasung aus kaltem
+   Zustand sind nicht abgebildet.
+2. Keine Kritikalitätsvorhersage (ECP) und keine Quellbereichs-/Zwischenbereichs-Instrumentierung mit
+   Messbereichsumschaltung; die Leistungsanzeige ist durchgehend linear-logarithmisch.
+3. Xenon-Aufbau nach dem Anfahren und die nötige weitere Deborierung sind nicht Teil der Übung.
+4. Turbinen-Anwärmen, Wellenexzentrizität, Dehnungsdifferenzen und Haltepunkte im Hochlauf fehlen.
+5. Bewertung und Ranglisten-Punkte sind didaktische Festlegungen.
+
 ## 5b. Visualisierung (M5) – Annahmen
 
 | Größe | Wert / Vorgehen | Status |

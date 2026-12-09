@@ -13,16 +13,16 @@ const GENERIC: Bilingual = {
 
 const L: Record<string, Bilingual> = {
   core: {
-    de: 'Punktkinetik mit 6 Gruppen verzögerter Neutronen; Leistungsform als 10 axiale Knoten × radialer Formfaktor statt 3D-Diffusion. Xenon/Iod axial, Abbrand über den Zyklus nur als Parameter. Keine BE-genaue Abbrandverteilung, kein Brennstabversagen, keine Kernschmelze. Die 3D-Heatmap setzt lokale Werte aus axialem Profil × radialem BE-Faktor zusammen (Darstellungsnäherung; radiales Xenon aus der Gleichgewichtsbeziehung, Void heuristisch).',
-    en: 'Point kinetics with 6 delayed-neutron groups; power shape as 10 axial nodes × radial form factor instead of 3D diffusion. Axial xenon/iodine, cycle burnup only as a parameter. No assembly-level burnup map, no fuel rod failure, no core melt. The 3D heatmap combines local values from axial profile × radial assembly factor (display approximation; radial xenon from the equilibrium relation, void heuristic).',
+    de: 'Punktkinetik mit 6 Gruppen verzögerter Neutronen; Leistungsform als 10 axiale Knoten × radialer Formfaktor statt 3D-Diffusion. Xenon/Iod axial, Abbrand über den Zyklus nur als Parameter. Keine BE-genaue Abbrandverteilung, kein Brennstabversagen, keine Kernschmelze. Die 3D-Heatmap setzt lokale Werte aus axialem Profil × radialem BE-Faktor zusammen (Darstellungsnäherung; radiales Xenon aus der Gleichgewichtsbeziehung, Void heuristisch). Anfahren nur aus „heiß unterkritisch“: kein Aufheizen aus kaltem Zustand, keine Kritikalitätsvorhersage, keine Messbereichsumschaltung Quell-/Zwischen-/Leistungsbereich.',
+    en: 'Point kinetics with 6 delayed-neutron groups; power shape as 10 axial nodes × radial form factor instead of 3D diffusion. Axial xenon/iodine, cycle burnup only as a parameter. No assembly-level burnup map, no fuel rod failure, no core melt. The 3D heatmap combines local values from axial profile × radial assembly factor (display approximation; radial xenon from the equilibrium relation, void heuristic). Startup only from “hot subcritical”: no heat-up from cold, no estimated critical position, no source/intermediate/power range switching.',
   },
   rpv: {
     de: 'Ein Kühlmittelvolumen pro Bereich (Downcomer, Kern, oberes Plenum) mit Mischungsansatz; keine 3D-Strömung, keine Spannungs-/Versprödungsrechnung (PTS).',
     en: 'One coolant volume per region (downcomer, core, upper plenum) with a mixing approach; no 3D flow, no stress/embrittlement analysis (PTS).',
   },
   crdm: {
-    de: 'Stabbänke D, L und S1–S4 mit fester Fahrgeschwindigkeit und tabellierter differentieller Stabwirkung; keine Einzelstäbe, kein Stabauswurf-Störfall.',
-    en: 'Banks D, L and S1–S4 with fixed speed and tabulated differential worth; no individual rods, no rod-ejection accident.',
+    de: 'Stabbänke D, L und S1–S4 sowie Einzelstabfahrt mit fester Fahrgeschwindigkeit und tabellierter differentieller Stabwirkung. Folgesteuerung S1–S4/L und Ausfahrsperre (Periode < 20 s, Hysterese bis 40 s) sind vereinfachte Annahmen. Kein Stabauswurf-Störfall, keine Stabstellungs-Messfehler.',
+    en: 'Banks D, L and S1–S4 plus single-rod motion with fixed speed and tabulated differential worth. The S1–S4/L sequence and the withdrawal block (period < 20 s, hysteresis to 40 s) are simplified assumptions. No rod-ejection accident, no rod-position indication errors.',
   },
   pzr: {
     de: 'Zweiphasiges Gleichgewichtsmodell (Sättigungszustand) mit Heizern, Sprühung, Abblase- und Sicherheitsventilen; keine thermische Schichtung, kein Ungleichgewicht zwischen Dampf und Wasser.',
@@ -49,8 +49,8 @@ const L: Record<string, Bilingual> = {
     en: 'Accumulators as an adiabatically expanding gas cushion with a discharge coefficient; HP and LP pumps with a linear head curve up to shut-off (≈ 110 and 10 bar), flooding tanks and sump as mass balance, RHR heat exchanger with fixed effectiveness. No piping hydraulics, no minimum-flow line, no sump screen clogging, no mixing effects at the injection point (injection directly into downcomer or upper plenum).',
   },
   turbine: {
-    de: 'Turbosatz als Leistungsbilanz mit Wirkungsgradkennlinie und Drehzahl-Bewegungsgleichung; keine Stufenberechnung, keine Schwingungen, keine Wellenexzentrizität.',
-    en: 'Turbine set as power balance with efficiency curve and speed equation of motion; no stage calculation, no vibration, no shaft eccentricity.',
+    de: 'Turbosatz als Leistungsbilanz mit Wirkungsgradkennlinie und Drehzahl-Bewegungsgleichung; keine Stufenberechnung, keine Schwingungen, keine Wellenexzentrizität, kein Anwärmen und keine Haltepunkte im Hochlauf.',
+    en: 'Turbine set as power balance with efficiency curve and speed equation of motion; no stage calculation, no vibration, no shaft eccentricity, no warm-up and no hold points during run-up.',
   },
   generator: {
     de: 'Wirkleistung aus mechanischer Leistung mit festem Wirkungsgrad; keine Blindleistung, keine Erregung, keine Netzfrequenzdynamik.',
