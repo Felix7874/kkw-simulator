@@ -59,11 +59,14 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* eigener Stapelkontext: die z-index-Werte der 3D-Labels dürfen nicht über die Panels greifen */
+  z-index: 0;
 }
 #ui-root {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 1;
 }
 #ui-root > * {
   pointer-events: auto;
@@ -802,4 +805,40 @@ body.photo-mode #labels-layer {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
   pointer-events: none;
   z-index: 6;
+}
+
+/* ---------- Ansicht-Panel / Infopanel (M5) ---------- */
+.row .switch {
+  flex: none;
+}
+.dim {
+  color: var(--text-dim);
+}
+.small {
+  font-size: 11px;
+}
+.view-panel {
+  width: 320px;
+}
+.clip-row {
+  gap: 6px;
+}
+.clip-row > label:not(.switch) {
+  flex: 0 0 92px;
+  font-size: 12px;
+}
+.clip-row input[type='range'] {
+  min-width: 0;
+}
+.clip-row input.dim {
+  opacity: 0.45;
+}
+.clip-row .icon-btn.on {
+  color: var(--accent);
+}
+.view-panel .chips .chip {
+  cursor: pointer;
+}
+.info-panel .panel-head > span:first-child {
+  color: var(--accent);
 }

@@ -241,7 +241,7 @@ const defs: ComponentDef[] = [
   },
   {
     id: 'internals',
-    kks: '1UJA',
+    kks: '1UJA20',
     name: { de: 'Innenbauwerk & Splitterschutz', en: 'Internal structures & missile shield' },
     layer: 'structure',
     desc: {

@@ -20,6 +20,12 @@ import { Horn } from '../audio/horn';
 import { ControlRoomLive, type BoardData, type LampState } from '../render/plant/controlRoomLive';
 import { AState } from '../ui/leitstand/annunciator';
 import { PAGE_IDS, type PageId } from '../ui/leitstand/leitstand';
+import { ViewController, type Axis } from '../render/viz/viewController';
+import { Picker } from '../render/viz/picking';
+import { ViewPanel, type ClipPreset } from '../ui/viewPanel';
+import { InfoPanel } from '../ui/infoPanel';
+import { liveRows } from '../ui/liveValues';
+import type { PlantComponent } from '../render/plant/plantModel';
 
 /**
  * Anwendungs-Orchestrierung: verbindet Engine, Umgebung, Kamera, Simulation und UI.
@@ -47,6 +53,15 @@ export class App {
   private crPickT = 0;
   private readonly ray = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2(0, 0);
+  view!: ViewController;
+  picker!: Picker;
+  viewPanel!: ViewPanel;
+  info!: InfoPanel;
+  private viewBtn!: HTMLButtonElement;
+  private pointerInside = false;
+  private pointerDown = false;
+  private hoverT = 0;
+  private liveT = 0;
 
   async init(progress: (p: number, msg: string) => void): Promise<void> {
     const canvas = document.getElementById('viewport') as HTMLCanvasElement;
@@ -99,8 +114,8 @@ export class App {
         setClass(this.lsButton, 'on', v);
       },
     });
-    this.buildToolbar(ui);
     this.crLive = new ControlRoomLive(this.plant.controlRoom);
+    this.initViz(ui);
     this.initControlRoomPicking(canvas, ui);
     this.sim.onFrame((f) => {
       if (this.sim.paused !== this.hud.paused) this.hud.syncPaused(this.sim.paused);
@@ -109,6 +124,7 @@ export class App {
       this.hud.updateAlarms(f);
       this.leitstand.update(f);
     });
+    this.buildToolbar(ui);
     this.sim.onEvent((e) => {
       this.annun.onEvents([e]);
       this.log.event(e);
@@ -138,10 +154,13 @@ export class App {
       this.env.interior = ControlRoomLive.contains(this.engine.camera.position);
       this.env.update(dt, time);
       this.updateNightLights();
+      this.view.update(dt, this.engine.camera);
       if (!this.leitstand.visible) {
         this.crLive.tick(dt, this.engine.camera.position, this.boardData());
         this.updateControlRoomPick(dt);
+        this.updateHover(dt);
       }
+      this.updateLiveText(dt);
       this.governor.tick(dt, settings.get('quality') === 'auto');
       if (settings.get('showFps')) {
         const s = this.engine.stats();
@@ -218,11 +237,18 @@ export class App {
     canvas.addEventListener('pointermove', (e) => {
       const r = canvas.getBoundingClientRect();
       this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.pointerInside = true;
+    });
+    canvas.addEventListener('pointerleave', () => {
+      this.pointerInside = false;
+      this.picker.setHover(null);
     });
     canvas.addEventListener('pointerdown', (e) => {
       down = [e.clientX, e.clientY];
       wasLocked = document.pointerLockElement === canvas;
+      this.pointerDown = true;
     });
+    window.addEventListener('pointerup', () => (this.pointerDown = false));
     canvas.addEventListener('pointerup', (e) => {
       if (!down || e.button !== 0) return;
       const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]);
@@ -231,7 +257,26 @@ export class App {
       if (moved > 5) return;
       this.crPickT = 1; // sofort neu prüfen
       this.updateControlRoomPick(0);
-      if (this.crTarget) this.leitstand.open(this.crTarget);
+      if (this.crTarget) {
+        this.leitstand.open(this.crTarget);
+        return;
+      }
+      if (this.rig.mode !== 'walk') this.select(this.pickAtPointer());
+    });
+    canvas.addEventListener('dblclick', () => {
+      if (this.rig.mode === 'walk' || this.crTarget) return;
+      const c = this.pickAtPointer();
+      if (c) {
+        this.select(c);
+        this.focusComponent(c);
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select') || this.leitstand.visible) return;
+      if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) this.viewPanel.toggle();
+      else if (e.code === 'Escape' && document.body.classList.contains('photo-mode')) this.setPhotoMode(false);
+      else if (e.code === 'KeyP' && document.body.classList.contains('photo-mode')) this.savePhoto();
+      else if (e.code === 'Escape' && this.picker.selected) this.select(null);
     });
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyE' || !this.crTarget || this.leitstand.visible || this.rig.mode === 'fly') return;
@@ -264,6 +309,104 @@ export class App {
     this.engine.renderer.domElement.style.cursor = target && this.rig.mode !== 'walk' ? 'pointer' : '';
   }
 
+  // ───────── Ansicht, Auswahl, Infopanel (M5) ─────────
+  private initViz(ui: HTMLElement): void {
+    this.view = new ViewController(this.plant.model);
+    this.picker = new Picker(this.plant.model, this.view, this.engine.scene);
+    this.view.onChange(() => this.picker.syncHelpers());
+    this.viewPanel = new ViewPanel(ui, {
+      view: this.view,
+      onPreset: (p) => this.applyPreset(p),
+      tours: [],
+      onTour: () => {},
+      onPhoto: () => this.setPhotoMode(true),
+      onVisibility: (v) => this.viewBtn && setClass(this.viewBtn, 'on', v),
+    });
+    this.info = new InfoPanel(ui, {
+      onFocus: (c) => this.focusComponent(c),
+      onClose: () => this.select(null),
+    });
+  }
+
+  private pickAtPointer(): PlantComponent | null {
+    if (ControlRoomLive.contains(this.engine.camera.position)) return null;
+    return this.picker.pick(this.pointer, this.engine.camera);
+  }
+
+  /** Hover-Auswahl unter dem Mauszeiger (~10 Hz, nicht während Drehen/Ziehen) */
+  private updateHover(dt: number): void {
+    this.hoverT += dt;
+    if (this.hoverT < 0.1) return;
+    this.hoverT = 0;
+    if (!this.pointerInside || this.pointerDown || this.rig.mode === 'walk' || this.rig.touring || this.crTarget) {
+      if (this.picker.hover && (this.rig.mode === 'walk' || this.crTarget)) this.picker.setHover(null);
+      return;
+    }
+    this.picker.setHover(this.pickAtPointer());
+    this.engine.renderer.domElement.style.cursor = this.picker.hover ? 'pointer' : '';
+  }
+
+  select(c: PlantComponent | null): void {
+    this.picker.setSelected(c);
+    this.info.show(c, this.sim.frame);
+  }
+
+  focusComponent(c: PlantComponent): void {
+    const box = this.picker.worldBox(c, new THREE.Box3());
+    const center = box.getCenter(new THREE.Vector3());
+    const r = box.getSize(new THREE.Vector3()).length() / 2;
+    // Komponente steckt in einem Gebäude → Röntgen einschalten, sonst sieht man nur die Wand
+    const v = this.view;
+    if (v.state.xray < 0.45 && !v.clipActive && v.explodeFactor < 0.3 && v.state.layers.structure && v.enclosingStructures(c).length) v.setXray(0.75);
+    this.rig.focusOn(center, Math.min(r, 120));
+  }
+
+  /** Live-Werte in Beschriftungen (2 Hz) und Infopanel (4 Hz) */
+  private updateLiveText(dt: number): void {
+    this.liveT += dt;
+    if (this.liveT < 0.25) return;
+    this.liveT = 0;
+    const f = this.sim.frame;
+    if (!f) return;
+    this.info.update(f);
+    for (const c of this.plant.model.components.values()) {
+      if (!c.label?.visible || !c.liveEl) continue;
+      const rows = liveRows(c.def.id, f).slice(0, 2);
+      setText(c.liveEl, rows.map((r) => (r[2] ? `${r[1]} ${r[2]}` : r[1])).join(' · '));
+    }
+  }
+
+  /** Schnitt-Vorlagen: halbiert die Anlage bei z = 0 (durch die RDB-Achse) und fliegt passend hin */
+  private applyPreset(p: ClipPreset): void {
+    const off = (a: Axis) => ({ on: false, pos: this.view.state.clip[a].pos, flip: false });
+    if (p === 'none') {
+      this.view.apply({ clip: { x: off('x'), y: off('y'), z: off('z') } });
+      return;
+    }
+    this.view.apply({ clip: { x: off('x'), y: off('y'), z: { on: true, pos: 0, flip: false } }, xray: 0, explode: 0, fuelDetail: p === 'fa' || this.view.state.fuelDetail });
+    const dir = new THREE.Vector3(0.45, 0.35, 1);
+    if (p === 'rb') this.rig.focusOn(new THREE.Vector3(0, 18, 0), 30, { dir });
+    else if (p === 'rpv') this.rig.focusOn(new THREE.Vector3(0, 11, 0), 7.5, { dir });
+    else this.rig.focusOn(new THREE.Vector3(0, 8.1, 0), 2.6, { dir: new THREE.Vector3(0.6, 0.25, 1) });
+  }
+
+  setPhotoMode(on: boolean): void {
+    document.body.classList.toggle('photo-mode', on);
+    if (on) {
+      this.viewPanel.toggle(false);
+      toast(t('cam.photo.hint'), 'info', 3500);
+    }
+  }
+
+  private savePhoto(): void {
+    const url = this.engine.capture(2);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kkw-auenfeld-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+    a.click();
+    toast(t('cam.photo.saved'), 'ok', 2000);
+  }
+
   /** In der 3D-Warte absetzen (Rundgang) */
   enterControlRoom(): void {
     const cr = this.plant.controlRoom;
@@ -286,6 +429,9 @@ export class App {
         this.relabelToolbar();
         this.leitstand.relabel();
         this.crLive.invalidate();
+        this.plant.model.relabel();
+        this.viewPanel.relabel();
+        this.info.relabel(this.sim.frame);
         this.crTarget = null;
         break;
       case 'sound':
@@ -319,7 +465,8 @@ export class App {
     };
     const crBtn = h('button', { onclick: () => this.enterControlRoom() }, h('span', { class: 'ico' }, '▦'), h('span', { 'data-i18n': 'cam.controlRoom' }, t('cam.controlRoom')));
     this.lsButton = h('button', { title: `${t('ls.title')} (L)`, onclick: () => this.leitstand.toggle() }, h('span', { class: 'ico' }, '◫'), h('span', { 'data-i18n': 'ls.short' }, t('ls.short')));
-    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton);
+    this.viewBtn = h('button', { title: t('view.shortcut'), onclick: () => this.viewPanel.toggle() }, h('span', { class: 'ico' }, '◩'), h('span', { 'data-i18n': 'menu.view' }, t('menu.view')));
+    this.toolbar = h('nav', { class: 'toolbar', 'aria-label': 'Werkzeuge' }, camBtn('orbit', '⟳'), camBtn('fly', '✈'), camBtn('walk', '🚶'), crBtn, this.lsButton, this.viewBtn);
     ui.append(this.toolbar);
     this.rig.on('mode', (m) => {
       (Object.keys(this.camButtons) as CamMode[]).forEach((k) => setClass(this.camButtons[k], 'on', k === m));
