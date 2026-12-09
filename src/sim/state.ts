@@ -250,6 +250,8 @@ export interface ElectricalState {
   dieselFail: Uint8Array;
   /** Batterie-Ladezustand (0…1) */
   battery: Float64Array;
+  /** Notstandsdiesel der Notspeisestränge ausgefallen (Störung, M6) */
+  efwDieselFail: Uint8Array;
 }
 
 export type BoronMode = 'auto' | 'borate' | 'dilute';
@@ -324,6 +326,96 @@ export interface ProtectionState {
   generatorMisSync: boolean;
 }
 
+/**
+ * Not- und Nachkühlsystem (M6), 4 Stränge:
+ *  - 4 × 2 Druckspeicher (je Loop zusammengefasst: Wasser, Stickstoffpolster, Absperrung),
+ *  - 4 HD-Sicherheitseinspeisepumpen, 4 ND-Einspeise-/Nachkühlpumpen (an den Notstromschienen),
+ *  - 4 Flutbehälter (Borwasser), danach Sumpfumwälzung über die Nachkühler.
+ */
+export interface EccsState {
+  /** Druckspeicher-Wassermasse je Loop (kg), Gasvolumen (m³), Gasdruck (MPa), abgesperrt, Massenstrom (kg/s) */
+  accM: Float64Array;
+  accVg: Float64Array;
+  accP: Float64Array;
+  accIso: Uint8Array;
+  accW: Float64Array;
+  /** Pumpen laufen; Betriebsart 0 = Automatik (läuft bei Notkühlsignal), 1 = Hand-Aus, 2 = Hand-Ein; Ausfall (Störung) */
+  hpRun: Uint8Array;
+  lpRun: Uint8Array;
+  hpMode: Uint8Array;
+  lpMode: Uint8Array;
+  hpFail: Uint8Array;
+  lpFail: Uint8Array;
+  /** Fördermengen gesamt (kg/s) */
+  hpW: number;
+  lpW: number;
+  /** Flutbehälter-Inhalt gesamt (kg) */
+  fwst: number;
+  /** Sumpfbetrieb (Ansaugung aus dem Gebäudesumpf) */
+  sump: boolean;
+  /** Nachkühler-Wärmeabfuhr (W) */
+  qRhr: number;
+  /** Teilabfahren (sekundärseitige Abkühlung 100 K/h) aktiv, Ziel-Sättigungstemperatur (°C) */
+  cooldown: boolean;
+  cooldownT: number;
+  /** Notfallmaßnahme: mobile Einspeisung in die DE (sekundärseitiges Bleed & Feed) */
+  mobileFeed: boolean;
+  mobileW: number;
+}
+
+/**
+ * Sicherheitsbehälter (Containment, M6): ein Gleichgewichtsknoten Luft + Wasser/Dampf (Dalton),
+ * Wärmesenken (Stahlkugel + Innenbeton) als Einknotenmodell, Wasserstoff, Rekombinatoren, Venting.
+ */
+export interface ContainmentState {
+  /** Druck (MPa abs.), Temperatur Atmosphäre (°C) */
+  p: number;
+  T: number;
+  /** Luftmasse (kg), Wassermasse gesamt (kg, Dampf + Sumpf), Dampfmasse (kg) */
+  mAir: number;
+  mW: number;
+  mSteam: number;
+  /** innere Energie (kJ, Bezug flüssiges Wasser 0 °C) */
+  U: number;
+  /** Temperatur der Wärmesenken (°C) */
+  tWall: number;
+  /** Wasserstoff: erzeugt (kg), vorhanden (kg), Volumenanteil (%) */
+  h2Made: number;
+  h2: number;
+  h2Pct: number;
+  /** oxidierter Zirkon-Anteil je axialem Kernknoten (0…1) */
+  zrOx: Float64Array;
+  /** Abschluss (Isolation) ausgelöst */
+  isolated: boolean;
+  /** gefilterte Druckentlastung: Ventilstellung 0…1, Massenstrom (kg/s) */
+  vent: number;
+  ventW: number;
+  /** Aktivität im SB (relativ, 1 ≙ Kühlmittelaktivität des gesamten Primärkreises) und freigesetzt (relativ) */
+  activity: number;
+  released: number;
+  /** Dosisleistung (qualitativ, mSv/h) im SB und am Anlagenzaun */
+  doseIn: number;
+  doseFence: number;
+}
+
+/** Kennwerte für die Szenario-Auswertung (M6) */
+export interface ScenarioMetrics {
+  tCladMax: number;
+  mdnbrMin: number;
+  pMax: number;
+  subcoolMin: number;
+  contPMax: number;
+  h2Max: number;
+  released: number;
+  /** Zeit mit freigelegtem Kern (s), Zeitpunkt RESA / Notkühlung (s seit Störung) */
+  uncovered: number;
+  tTrip: number;
+  tSi: number;
+  /** Sicherheitsventile Frischdampf angesprochen (s), Primärkreis-Massenverlust (kg) */
+  msSafetyS: number;
+  massLost: number;
+}
+
 export interface PlantState {
   /** Simulationszeit (s) */
   t: number;
@@ -334,10 +426,12 @@ export interface PlantState {
   sg: SgState[];
   sec: SecondaryState;
   elec: ElectricalState;
+  eccs: EccsState;
+  cont: ContainmentState;
   ctrl: ControlState;
   prot: ProtectionState;
-  /** freie Szenario-Daten (Störungen, Zeitmarken) */
-  scenario: { id: string; t0: number; flags: Record<string, number> };
+  /** Szenario: Kennung, Zeitpunkt der Störung (s), angewendete Ereignisse, freie Merker, Auswertung */
+  scenario: { id: string; t0: number; done: number; flags: Record<string, number>; metrics: ScenarioMetrics };
   /** Zufallszustand (deterministisches Messrauschen) */
   seed: number;
 }
@@ -519,6 +613,49 @@ export function createEmptyState(): PlantState {
     dieselAuto: new Uint8Array(4).fill(1),
     dieselFail: new Uint8Array(4),
     battery: f(4).fill(1),
+    efwDieselFail: new Uint8Array(4),
+  };
+  const eccs: EccsState = {
+    accM: f(4),
+    accVg: f(4),
+    accP: f(4),
+    accIso: new Uint8Array(4),
+    accW: f(4),
+    hpRun: new Uint8Array(4),
+    lpRun: new Uint8Array(4),
+    hpMode: new Uint8Array(4),
+    lpMode: new Uint8Array(4),
+    hpFail: new Uint8Array(4),
+    lpFail: new Uint8Array(4),
+    hpW: 0,
+    lpW: 0,
+    fwst: 0,
+    sump: false,
+    qRhr: 0,
+    cooldown: false,
+    cooldownT: 0,
+    mobileFeed: false,
+    mobileW: 0,
+  };
+  const cont: ContainmentState = {
+    p: 0.1,
+    T: 30,
+    mAir: 0,
+    mW: 0,
+    mSteam: 0,
+    U: 0,
+    tWall: 30,
+    h2Made: 0,
+    h2: 0,
+    h2Pct: 0,
+    zrOx: f(NZ),
+    isolated: false,
+    vent: 0,
+    ventW: 0,
+    activity: 0,
+    released: 0,
+    doseIn: 0,
+    doseFence: 0,
   };
   const ctrl: ControlState = {
     rodAuto: true,
@@ -573,5 +710,36 @@ export function createEmptyState(): PlantState {
     alarms: {},
     generatorMisSync: false,
   };
-  return { t: 0, steps: 0, core, rcs, sg, sec, elec, ctrl, prot, scenario: { id: 'free', t0: 0, flags: {} }, seed: 12345 };
+  return {
+    t: 0,
+    steps: 0,
+    core,
+    rcs,
+    sg,
+    sec,
+    elec,
+    eccs,
+    cont,
+    ctrl,
+    prot,
+    scenario: { id: 'free', t0: -1, done: 0, flags: {}, metrics: newMetrics() },
+    seed: 12345,
+  };
+}
+
+export function newMetrics(): ScenarioMetrics {
+  return {
+    tCladMax: 0,
+    mdnbrMin: 99,
+    pMax: 0,
+    subcoolMin: 999,
+    contPMax: 0,
+    h2Max: 0,
+    released: 0,
+    uncovered: 0,
+    tTrip: -1,
+    tSi: -1,
+    msSafetyS: 0,
+    massLost: 0,
+  };
 }

@@ -10,7 +10,7 @@
  * Grenzwerte: siehe alarms.ts (alle Annahmen, siehe docs/SOURCES.md).
  */
 
-export type AlarmGroup = 'reactor' | 'primary' | 'sg' | 'turbine' | 'elec' | 'safety';
+export type AlarmGroup = 'reactor' | 'primary' | 'sg' | 'turbine' | 'elec' | 'safety' | 'cont';
 export type AlarmPrio = 1 | 2 | 3;
 
 export interface AlarmDef {
@@ -19,7 +19,7 @@ export interface AlarmDef {
   group: AlarmGroup;
 }
 
-export const ALARM_GROUPS: AlarmGroup[] = ['reactor', 'primary', 'sg', 'turbine', 'elec', 'safety'];
+export const ALARM_GROUPS: AlarmGroup[] = ['reactor', 'primary', 'sg', 'turbine', 'elec', 'safety', 'cont'];
 
 export const ALARMS: AlarmDef[] = [
   // Reaktor
@@ -87,6 +87,30 @@ export const ALARMS: AlarmDef[] = [
   { key: 'misSync', prio: 1, group: 'safety' },
   { key: 'efwStart', prio: 2, group: 'safety' },
   { key: 'lowPowerBypass', prio: 3, group: 'safety' },
+  // M6: Notkühlung
+  { key: 'vesselLow', prio: 1, group: 'safety' },
+  { key: 'cladHigh', prio: 1, group: 'safety' },
+  { key: 'accInject', prio: 2, group: 'safety' },
+  { key: 'hpInject', prio: 2, group: 'safety' },
+  { key: 'lpInject', prio: 2, group: 'safety' },
+  { key: 'fwstLow', prio: 2, group: 'safety' },
+  { key: 'sumpMode', prio: 2, group: 'safety' },
+  { key: 'eccsFail', prio: 2, group: 'safety' },
+  { key: 'efwUnavailable', prio: 1, group: 'safety' },
+  { key: 'cooldown', prio: 3, group: 'safety' },
+  { key: 'mobileFeed', prio: 3, group: 'safety' },
+  // M6: Sicherheitsbehälter
+  { key: 'contPress', prio: 2, group: 'cont' },
+  { key: 'contPressHigh', prio: 1, group: 'cont' },
+  { key: 'contDesign', prio: 1, group: 'cont' },
+  { key: 'contTempHigh', prio: 2, group: 'cont' },
+  { key: 'contIsolated', prio: 2, group: 'cont' },
+  { key: 'h2High', prio: 2, group: 'cont' },
+  { key: 'h2Flammable', prio: 1, group: 'cont' },
+  { key: 'contActivity', prio: 1, group: 'cont' },
+  { key: 'sgActivity', prio: 1, group: 'cont' },
+  { key: 'ventOpen', prio: 1, group: 'cont' },
+  { key: 'releaseHigh', prio: 1, group: 'cont' },
 ];
 
 export const ALARM_BY_KEY: Record<string, AlarmDef> = Object.fromEntries(ALARMS.map((a) => [a.key, a]));

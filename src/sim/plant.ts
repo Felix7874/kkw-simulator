@@ -13,6 +13,11 @@ import { protectionStep, reactorTrip, turbineTrip, type SimEvent } from './safet
 import { coreStep } from './neutronics/coreModel';
 import { electricalStep } from './electrical/electrical';
 import { alarmsStep } from './alarms/alarms';
+import { breakFlux } from './safety/breaks';
+import { containmentStep } from './safety/containment';
+import { eccsStep, mobileFeedFor, newInjection } from './safety/eccs';
+import { applyMalf, DIESEL_REPAIR_S, scenarioStep, updateMetrics } from './scenarios';
+import { siCriteria } from './safety/eccs';
 
 /**
  * Anlage: Zeitschritt-Orchestrierung (fester Zeitschritt, deterministisch) und Befehlsverarbeitung.
@@ -29,6 +34,9 @@ const extH = new Float64Array(N_RCS);
 const sgTs = new Float64Array(N_LOOPS);
 const sgUa = new Float64Array(N_LOOPS * 4);
 const _s: SatProps = { p: 0, T: 0, hf: 0, hg: 0, vf: 0, vg: 0, uf: 0, ug: 0 };
+const inj = newInjection();
+/** Masse des Primärkühlmittels im Normalbetrieb (kg) – Normierung der Aktivität */
+const M_RCS_REF = 3.0e5;
 
 export class Plant {
   st: PlantState;
@@ -57,9 +65,23 @@ export class Plant {
     this.queue.length = 0;
   }
 
+  /**
+   * Zeitschritt. Bei Lecks und Notkühlung wird intern feiner unterteilt (schnelle Druck- und Massenänderungen):
+   * großes Leck bis 0,02 s, sonst 0,05 s.
+   */
   step(dt: number): void {
+    const r = this.st.rcs;
+    const big = r.breakArea > 0.02 && r.p > 0.6;
+    const fine = big ? 0.02 : r.breakArea > 0 ? 0.05 : this.st.prot.si || r.siW > 0 ? 0.1 : dt;
+    const n = Math.max(1, Math.ceil(dt / fine - 1e-9));
+    for (let i = 0; i < n; i++) this.stepInner(dt / n);
+  }
+
+
+  private stepInner(dt: number): void {
     const st = this.st;
     this.flushCommands();
+    scenarioStep(st, this.events);
     const r = st.rcs;
     electricalStep(st, dt, this.events);
     controlStep(st, dt);
@@ -84,15 +106,46 @@ export class Plant {
       extH[CHARGING_NODE] = chargingEnthalpy(st);
     }
     extW[LETDOWN_NODE] -= r.letdown + r.makeup;
-    const netExt = r.charging - r.letdown + r.siW - r.breakW;
+    // Leck (kritische Ausströmung in den Sicherheitsbehälter)
+    r.breakW = 0;
+    let hBreak = 0;
+    if (r.breakArea > 0) {
+      const i = r.breakNode;
+      const g = breakFlux(r.p, r.T[i], r.rho[i], r.alpha[i], st.cont.p);
+      r.breakW = Math.min(g * r.breakArea, (Math.max(0, r.Mtot - 300) * 0.2) / dt);
+      hBreak = r.h[i];
+    }
+    // Heizrohrleck primär → sekundär (heißseitiger DE-Eintritt)
+    let tubeW = 0;
+    for (let k = 0; k < N_LOOPS; k++) {
+      const sg = st.sg[k];
+      if (sg.tubeLeakArea <= 0) {
+        sg.tubeLeakW = 0;
+        continue;
+      }
+      const i = loopNode(k, 1);
+      sg.tubeLeakW = breakFlux(r.p, r.T[i], r.rho[i], r.alpha[i], sg.p) * sg.tubeLeakArea;
+      tubeW += sg.tubeLeakW;
+    }
+    // Not- und Nachkühlung
+    const wSump = eccsStep(st, dt, inj, this.events);
+    for (let i = 0; i < N_RCS; i++) {
+      const w = inj.w[i];
+      if (w <= 0) continue;
+      const w0 = Math.max(extW[i], 0);
+      extH[i] = w0 > 0 ? (extH[i] * w0 + inj.h[i] * w) / (w0 + w) : inj.h[i];
+      extW[i] += w;
+    }
+    const netExt = r.charging - r.letdown + r.siW - r.breakW - tubeW;
     // DE-Wärmeübergang
     for (let k = 0; k < N_LOOPS; k++) {
       sgUA(st.sg[k], r.W[k], HYD.W0, sgUa, k * 4);
       sgTs[k] = st.sg[k].T;
     }
-    energyStep(r, dt, { q: qNode, sgTs, sgUA: sgUa, extW, extH });
+    energyStep(r, dt, { q: qNode, sgTs, sgUA: sgUa, extW, extH, through: inj.through });
     const pz = r.pzr;
-    pressureStep(r, dt, {
+    const backW = pressureStep(r, dt, {
+      pFloor: r.breakArea > 1e-4 ? st.cont.p : 0,
       netExt,
       sprayW: pz.sprayW,
       sprayH: sprayEnthalpy(st),
@@ -101,6 +154,23 @@ export class Plant {
     });
     updateNodeProps(r);
     this.prtStep(dt);
+    // Sicherheitsbehälter: Leck, Abblasen nach Bersten der PRT-Berstscheibe, Sumpfansaugung
+    const c = st.core;
+    const aRcs = 1 + 50 * clamp((c.tCladMax - 850) / 300, 0, 1) + 5000 * c.damage;
+    containmentStep(
+      st,
+      dt,
+      {
+        wBreak: r.breakW,
+        hBreak,
+        wRelief: r.prtRupture ? pz.reliefW : 0,
+        hRelief: satP(r.p, _s).hg,
+        wSump: wSump + backW,
+        aRcs,
+        mRcs: M_RCS_REF,
+      },
+      this.events,
+    );
     // Sekundärseite
     const sec = st.sec;
     const condOk = sec.pCond < 0.03 && sec.cwPumps > 0;
@@ -110,13 +180,26 @@ export class Plant {
     const hEfw = hLiquid(7, SEC.EFW_T);
     for (let k = 0; k < N_LOOPS; k++) {
       const sg = st.sg[k];
+      // Notspeisepumpen werden von eigenen Notstandsdieseln angetrieben; mobile Einspeisung (Notfallmaßnahme)
+      if (st.elec.efwDieselFail[k]) sg.wEfw = 0;
+      // Notspeise-Füllstandsregelung (Schmalbereich ≈ 50 %, Annahme): Drosselung oberhalb von 40 %
+      else if (sg.wEfw > 0) sg.wEfw *= clamp((60 - sg.levelNR) / 20, 0, 1);
+      sg.wEfw += mobileFeedFor(st, k);
       sgStep(sg, dt, { Q: sgHeat[k], hFw: fwEnthalpy(sg.p, sg.tFw), hEfw, hLeak: r.h[loopNode(k, 1)] });
+      // Aktivität im Sekundärkreis (über Heizrohrleck) und Abgabe über Abblase-/Sicherheitsventile
+      if (sg.tubeLeakW > 0) sg.activity += (sg.tubeLeakW * dt * aRcs) / M_RCS_REF;
+      if (sg.activity > 0) {
+        const out = Math.min(sg.activity, (sg.activity * (sg.wRelief + sg.wSafety) * dt) / Math.max(sg.M, 1e3));
+        sg.activity -= out;
+        st.cont.released += out;
+      }
     }
     turbineStep(sec, dt, st.elec.gridOk);
     sec.pNet = sec.pEl - PLANT.P_AUX_NOM * (0.3 + 0.7 * Math.min(1, st.core.n + 0.2));
     condenserStep(sec, dt);
     protectionStep(st, this.events);
     alarmsStep(st, this.events);
+    updateMetrics(st, dt);
     st.t += dt;
     st.steps++;
   }
@@ -279,9 +362,11 @@ export class Plant {
         }
         break;
       case 'fwPump':
+        if (c.on && st.scenario.flags.fwBlocked === 1) break;
         if (c.idx >= 0 && c.idx < 3) sec.fwPumps[c.idx] = c.on ? 1 : 0;
         break;
       case 'startupPump':
+        if (c.on && st.scenario.flags.fwBlocked === 1) break;
         sec.startupPump = c.on;
         break;
       case 'efw':
@@ -344,6 +429,45 @@ export class Plant {
         break;
       case 'tilt':
         if (c.quadrant >= 0 && c.quadrant < 4) st.core.tilt[c.quadrant] = clamp(c.value, -0.02, 0.02);
+        break;
+      // ---- M6: Sicherheitssysteme ----
+      case 'siReset':
+        // Rücksetzen nur, wenn die Anregekriterien nicht mehr anstehen
+        if (st.prot.si && !siCriteria(st)) {
+          st.prot.si = false;
+          this.events.push({ t: st.t, code: 'si.reset', sev: 0 });
+        }
+        break;
+      case 'eccsPump':
+        if (c.train >= 0 && c.train < 4) (c.kind === 'hp' ? st.eccs.hpMode : st.eccs.lpMode)[c.train] = c.mode;
+        break;
+      case 'accIso':
+        if (c.loop >= 0 && c.loop < 4) st.eccs.accIso[c.loop] = c.iso ? 1 : 0;
+        break;
+      case 'vent': {
+        const v = clamp(c.value, 0, 1);
+        if (v > 0 && st.cont.vent === 0) this.events.push({ t: st.t, code: 'cont.vent', sev: 3 });
+        st.cont.vent = v;
+        break;
+      }
+      case 'cooldown':
+        st.eccs.cooldown = c.on;
+        if (c.on) st.eccs.cooldownT = Math.max(...st.sg.map((g) => g.T));
+        break;
+      case 'mobileFeed':
+        st.eccs.mobileFeed = c.on;
+        if (c.on) this.events.push({ t: st.t, code: 'eccs.mobileFeed', sev: 1 });
+        break;
+      case 'dieselRepair': {
+        const tf = st.scenario.flags.dieselFailT ?? -1e9;
+        if (c.train >= 0 && c.train < 4 && st.elec.dieselFail[c.train] && st.t - tf >= DIESEL_REPAIR_S) {
+          st.elec.dieselFail[c.train] = 0;
+          this.events.push({ t: st.t, code: 'elec.dieselRepaired', sev: 0, detail: String(c.train + 1) });
+        }
+        break;
+      }
+      case 'malf':
+        applyMalf(st, c.malf, this.events);
         break;
     }
     void BANK_RODS;

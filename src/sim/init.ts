@@ -8,6 +8,8 @@ import { CORE0, DC, HYD, L_CL, L_HL, L_SG, L_XO, loopMass, loopNode, momentumSte
 import { SGC } from './thermal/sg';
 import { lineDp, SEC } from './secondary/secondary';
 import { CTRL } from './control/control';
+import { initEccs } from './safety/eccs';
+import { initContainment } from './safety/containment';
 import { CORE_CAL, coreSteadyFuel, moderatorDensity, staticReactivity, updateShape } from './neutronics/coreModel';
 import { decayHeatEquilibrium } from './neutronics/decayHeat';
 import { poisonsEquilibrium } from './neutronics/poisons';
@@ -458,6 +460,8 @@ export function buildSteadyState(opt: SteadyOptions): PlantState {
   st.ctrl.rodAuto = power >= 0.1;
   st.prot.lowPowerBypass = false;
   st.core.period = Infinity;
+  initEccs(st);
+  initContainment(st);
   return st;
 }
 

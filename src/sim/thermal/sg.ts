@@ -33,10 +33,11 @@ const _s2: SatProps = { p: 0, T: 0, hf: 0, hg: 0, vf: 0, vg: 0, uf: 0, ug: 0 };
 
 /** UA (kW/K) der 4 Rohrabschnitte eines DE in Abhängigkeit von Primärdurchsatz und Gemischstand */
 export function sgUA(sg: SgState, Wloop: number, W0: number, out: Float64Array, off: number): void {
-  const q = Math.max(Math.abs(Wloop) / W0, 0.02);
+  const q = Math.max(Math.abs(Wloop) / W0, 0.005);
   const fFlow = 1 / (1 - SGC.R_PRIM + SGC.R_PRIM * Math.pow(q, -0.8));
   const vMix = sg.vLiq + sg.vSw;
-  const fLev = clamp((vMix - 15) / (55 - 15), 0.02, 1);
+  // ausgedampfter DE: nur noch geringer Wärmeübergang an überhitzten Dampf
+  const fLev = sg.mLiq < 200 ? 0.0005 : clamp((vMix - 15) / (55 - 15), 0.005, 1);
   const ua = (SGC.UA0 * fFlow * fLev) / 4;
   for (let s = 0; s < 4; s++) out[off + s] = ua;
 }

@@ -146,6 +146,9 @@ function coolantConditions(st: PlantState, fdh: number): void {
  * Kern-Zeitschritt dt (s). Erwartet aktualisierte Kühlmittelgrößen (rcs.T, rho, xe …).
  * Ergebnis u. a. core.qCool (W je Kernknoten) für den Primärkreis.
  */
+/** Schmelztemperatur UO₂ (°C) */
+const T_MELT = 2850;
+
 export function coreStep(st: PlantState, dt: number): void {
   const c = st.core;
   const fdh = hotFactor(st);
@@ -233,6 +236,14 @@ export function coreStep(st: PlantState, dt: number): void {
     hotTmax = Math.max(hotTmax, c.hotTw[j]);
   }
   c.mdnbr = mdnbr;
+  // Oberhalb der UO₂-Schmelztemperatur (≈ 2 850 °C) begrenzt: Schmelzen, Verlagerung und Schmelze-Beton-
+  // Wechselwirkung sind nicht modelliert (Simulation verlässt hier ihren Gültigkeitsbereich).
+  if (tmax > T_MELT || tclad > T_MELT) {
+    for (const arr of [c.fuel, c.hot]) for (let i = 0; i < arr.length; i++) if (arr[i] > T_MELT) arr[i] = T_MELT;
+    tmax = Math.min(tmax, T_MELT);
+    tclad = Math.min(tclad, T_MELT);
+    hotTmax = Math.min(hotTmax, T_MELT);
+  }
   c.tFuelMax = tmax;
   c.tCladMax = Math.max(tclad, hotTmax);
   if (c.tCladMax > 1200) c.damage = Math.min(1, c.damage + dt * (c.tCladMax - 1200) * 1e-4);

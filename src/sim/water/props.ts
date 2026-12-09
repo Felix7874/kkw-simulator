@@ -210,10 +210,18 @@ export function state(p: number, h: number, out: WaterState = { T: 0, v: 0, rho:
     out.alpha = (xe * s.vg) / out.v;
   } else {
     if (!built) buildTables();
-    const { k, fp, fh } = vapIdx(p, h - s.hg);
+    const dh = h - s.hg;
+    const { k, fp, fh } = vapIdx(p, dh);
     out.T = Math.max(s.T, bilin(V_T, k, fp, fh, NVH));
     out.v = bilin(V_V, k, fp, fh, NVH);
     out.alpha = 1;
+    // jenseits der Tabelle (≈ 1 500 kJ/kg Überhitzung, z. B. freigelegter Kern): ideales Gas, c_p ≈ 2,4 kJ/(kg·K)
+    const over = dh - (NVH - 1) * DVH;
+    if (over > 0) {
+      const t1 = out.T + over / 2.4;
+      out.v *= (t1 + K0) / (out.T + K0);
+      out.T = t1;
+    }
   }
   out.rho = 1 / out.v;
   return out;

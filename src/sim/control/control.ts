@@ -3,6 +3,7 @@ import { BANK_RODS, RODS, type BankId } from '../core/coreLayout';
 import { clamp, lag, rateLimit } from '../core/math';
 import { hLiquid } from '../water/props';
 import { anyEbus } from '../electrical/electrical';
+import { cooldownP, ECCS } from '../safety/eccs';
 import { loopNode, L_CL, SPRAY_LOOPS } from '../thermal/rcs';
 import { SEC } from '../secondary/secondary';
 import type { PlantState } from '../state';
@@ -129,7 +130,7 @@ export function boronControl(st: PlantState, dt: number): void {
   // ideale Durchmischung, Entnahme gleich Zuspeisung (inventarneutral)
   if (r.makeup > 0) c.boron += ((r.makeup * (r.makeupPpm - c.boron)) / r.Mtot) * dt;
   // Notkühlwasser (borhaltig, M6)
-  if (r.siW > 0) c.boron += ((r.siW * (2300 - c.boron)) / r.Mtot) * dt;
+  if (r.siW > 0) c.boron += ((r.siW * (ECCS.BORON - c.boron)) / Math.max(r.Mtot, 2e4)) * dt;
   c.boron = Math.max(c.boron, 0);
 }
 
@@ -244,7 +245,7 @@ export function bypassControl(st: PlantState, dt: number): void {
   else if (ct.bypassAuto) {
     let pmax = 0;
     for (const s of st.sg) pmax = Math.max(pmax, s.p);
-    const e = pmax - ct.bypassSp;
+    const e = pmax - Math.min(ct.bypassSp, cooldownP(st));
     ct.bypassI = clamp(ct.bypassI + 0.25 * e * dt, 0, 1);
     if (e < -0.05) ct.bypassI = Math.max(0, ct.bypassI - 0.05 * dt);
     dem = clamp(ct.bypassI + 1.5 * e, 0, 1);
@@ -254,9 +255,12 @@ export function bypassControl(st: PlantState, dt: number): void {
 
 export function reliefControl(st: PlantState): void {
   const ct = st.ctrl;
+  const pc = cooldownP(st);
   for (let k = 0; k < 4; k++) {
     const sg = st.sg[k];
-    sg.relief = ct.reliefAuto ? clamp((sg.p - ct.reliefSp) / 0.3, 0, 1) : clamp(ct.reliefManual[k], 0, 1);
+    // Teilabfahren wirkt nur auf nicht abgesperrte DE (abgesperrter DE mit Heizrohrleck bleibt zu)
+    const sp = sg.msiv ? Math.min(ct.reliefSp, pc) : ct.reliefSp;
+    sg.relief = ct.reliefAuto ? clamp((sg.p - sp) / 0.3, 0, 1) : clamp(ct.reliefManual[k], 0, 1);
   }
 }
 

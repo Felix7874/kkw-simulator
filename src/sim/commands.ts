@@ -1,5 +1,6 @@
 import type { BankId } from './core/coreLayout';
 import type { BoronMode, TurbineMode } from './state';
+import type { Malf } from './scenarios';
 
 /**
  * Bedienbefehle (UI → Simulation). Alle Werte in Anzeige-Einheiten (bar, MW, %, ppm), die Umrechnung
@@ -49,4 +50,13 @@ export type Command =
   | { type: 'flag'; key: string; value: number }
   | { type: 'rodStuck'; rod: number; on: boolean }
   | { type: 'rodDrop'; rod: number }
-  | { type: 'tilt'; quadrant: number; value: number };
+  | { type: 'tilt'; quadrant: number; value: number }
+  // M6: Sicherheitssysteme
+  | { type: 'siReset' }
+  | { type: 'eccsPump'; kind: 'hp' | 'lp'; train: number; mode: 0 | 1 | 2 }
+  | { type: 'accIso'; loop: number; iso: boolean }
+  | { type: 'vent'; value: number }
+  | { type: 'cooldown'; on: boolean }
+  | { type: 'mobileFeed'; on: boolean }
+  | { type: 'dieselRepair'; train: number }
+  | { type: 'malf'; malf: Malf };

@@ -208,6 +208,8 @@ export interface EnergyInputs {
   /** äußere Zuflüsse je Knoten (kg/s, nur > 0 wirkt auf h) und deren Enthalpie (kJ/kg) */
   extW: Float64Array;
   extH: Float64Array;
+  /** zusätzliche Durchströmung Ringraum → Kern → oberes Plenum aus der Notkühl-Einspeisung (kg/s) */
+  through?: number;
 }
 
 /** Ergebnis: an die DE abgegebene Wärme je Schleife (kW, positiv = primär → sekundär) */
@@ -287,7 +289,7 @@ export function energyStep(r: RcsState, dt: number, inp: EnergyInputs): void {
       b2 += -W * A[last];
     }
   }
-  const Wc = r.Wc;
+  const Wc = r.Wc + (inp.through ?? 0);
   if (Wc >= 0) {
     const last = chain(CORE_FWD, CORE0, Wc, 0);
     a22 += Wc;
@@ -329,6 +331,8 @@ export interface PressureInputs {
   reliefW: number;
   /** Heizleistung minus Verluste (kW) */
   heat: number;
+  /** Mindestdruck (MPa): bei offenem Leck der Gegendruck im Sicherheitsbehälter, sonst 0 */
+  pFloor: number;
 }
 
 const _vs = newVesselState();
@@ -348,7 +352,12 @@ export function loopMass(r: RcsState, p: number): number {
   return m;
 }
 
-export function pressureStep(r: RcsState, dt: number, inp: PressureInputs): void {
+/**
+ * Druckschritt. Rückgabe: Rückströmung über das Leck (kg/s, ≥ 0). Bei offenem Leck kann der Primärdruck
+ * nicht unter den Gegendruck fallen – fehlendes Volumen füllt sich über das Leck aus dem
+ * Sicherheitsbehälter (vereinfacht als Wasser mit Knotenenthalpie, Druckhalter dabei unverändert).
+ */
+export function pressureStep(r: RcsState, dt: number, inp: PressureInputs): number {
   const pz = r.pzr;
   const Vp = PLANT.PZR_V;
   const M0 = pz.M;
@@ -373,11 +382,21 @@ export function pressureStep(r: RcsState, dt: number, inp: PressureInputs): void
     if (Mp <= 1) return -Vp * (1 + (1 - Mp) * 1e-3);
     return Mp * vPU(p, U / Mp) - Vp;
   };
-  const p = rootDecreasing(resid, r.p, 0.002, P_MIN * 2, P_MAX, 1e-7);
-  resid(p);
+  const lo = Math.max(P_MIN * 2, inp.pFloor);
+  let p = rootDecreasing(resid, Math.max(r.p, lo), 0.002, lo, P_MAX, 1e-7);
+  let back = 0;
+  let mt = Mtot;
+  if (inp.pFloor > 0 && p <= lo * (1 + 1e-6) && resid(lo) < 0) {
+    p = lo;
+    mt = loopMass(r, p) + M0;
+    back = Math.max(0, (mt - Mtot) / dt);
+    lastMp = M0;
+    lastU = U0;
+    lastSurge = 0;
+  } else resid(p);
   r.dpdt = (p - r.p) / dt;
   r.p = p;
-  r.Mtot = Mtot;
+  r.Mtot = mt;
   pz.surge = lastSurge;
   pz.surgeH = lastSurge >= 0 ? hIn : hOut;
   pz.M = Math.max(lastMp, 1);
@@ -387,4 +406,5 @@ export function pressureStep(r: RcsState, dt: number, inp: PressureInputs): void
   pz.T = _vs.T;
   pz.vLiq = _vs.vLiq;
   pz.level = (100 * _vs.vLiq) / Vp;
+  return back;
 }

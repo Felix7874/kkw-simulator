@@ -1,3 +1,6 @@
+import { vesselLevel } from '../frame';
+import { ECCS } from '../safety/eccs';
+import { CONT } from '../safety/containment';
 import { PLANT } from '../core/constants';
 import { ASSEMBLIES, BANK_IDS, BANK_RODS } from '../core/coreLayout';
 import type { PlantState } from '../state';
@@ -115,7 +118,7 @@ export function alarmsStep(st: PlantState, events: SimEvent[]): void {
   set('steamPHigh', sec.pHeader > 8.0);
   set('steamPLow', hot && sec.pHeader < 5.5);
   set('fwPumpOff', powerOp && sec.fwPumps[0] + sec.fwPumps[1] + sec.fwPumps[2] < 2);
-  set('efwRunning', sec.efw[0] + sec.efw[1] + sec.efw[2] + sec.efw[3] > 0);
+  set('efwRunning', st.sg.some((g) => g.wEfw > 0));
   // Turbine / Generator
   set('turbineTrip', sec.tTrip);
   set('overspeed', sec.speed > 1.05);
@@ -140,4 +143,30 @@ export function alarmsStep(st: PlantState, events: SimEvent[]): void {
   set('misSync', p.generatorMisSync);
   set('efwStart', p.efwStart);
   set('lowPowerBypass', p.lowPowerBypass);
+  // M6: Notkühlung
+  const ec = st.eccs;
+  const cn = st.cont;
+  set('vesselLow', vesselLevel(st) < 70);
+  set('cladHigh', c.tCladMax > 600);
+  set('accInject', ec.accW.some((w) => w > 0.1));
+  set('hpInject', ec.hpW > 0.1);
+  set('lpInject', ec.lpW > 0.1);
+  set('fwstLow', ec.fwst < 0.2 * ECCS.FWST_M0);
+  set('sumpMode', ec.sump);
+  set('eccsFail', ec.hpFail.some((x) => x === 1) || ec.lpFail.some((x) => x === 1));
+  set('efwUnavailable', p.efwStart && !st.sg.some((g) => g.wEfw > 0) && st.elec.efwDieselFail.some((x) => x === 1));
+  set('cooldown', ec.cooldown);
+  set('mobileFeed', ec.mobileFeed);
+  // M6: Sicherheitsbehälter
+  set('contPress', cn.p > 0.103);
+  set('contPressHigh', cn.p > 0.3);
+  set('contDesign', cn.p > CONT.P_DESIGN);
+  set('contTempHigh', cn.T > 60);
+  set('contIsolated', cn.isolated);
+  set('h2High', cn.h2Pct > 2);
+  set('h2Flammable', cn.h2Pct > 4);
+  set('contActivity', cn.activity > 1e-3);
+  set('sgActivity', st.sg.some((g) => g.activity > 1e-5));
+  set('ventOpen', cn.vent > 0);
+  set('releaseHigh', cn.released > 1e-3);
 }

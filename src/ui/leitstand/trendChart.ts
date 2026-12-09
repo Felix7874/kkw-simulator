@@ -46,6 +46,11 @@ export const CHANNELS: Record<TrendKey, ChannelDef> = {
   rpm: { key: 'rpm', unit: '1/min', min: 0, max: 1700, digits: 0 },
   cond: { key: 'cond', unit: 'mbar', min: 0, max: 1000, digits: 0 },
   bypass: { key: 'bypass', unit: '%', min: 0, max: 100, digits: 1 },
+  contP: { key: 'contP', unit: 'bar', min: 0.8, max: 7, digits: 2 },
+  tClad: { key: 'tClad', unit: '°C', min: 200, max: 1400, digits: 0 },
+  leak: { key: 'leak', unit: 'kg/s', min: 0, max: 1000, digits: 0 },
+  inject: { key: 'inject', unit: 'kg/s', min: 0, max: 1000, digits: 0 },
+  vessel: { key: 'vessel', unit: '%', min: 0, max: 100, digits: 1 },
 };
 
 export const TREND_PRESETS: Record<string, TrendKey[]> = {
@@ -55,6 +60,7 @@ export const TREND_PRESETS: Record<string, TrendKey[]> = {
   turbine: ['el', 'valve', 'rpm', 'bypass', 'cond'],
   poisons: ['xe', 'boron', 'power', 'dBank'],
   limits: ['mdnbr', 'tFuelMax', 'power', 'flow'],
+  safety: ['tClad', 'vessel', 'leak', 'inject', 'contP'],
 };
 
 const PEN_COLORS = ['#4fc3ff', '#ffb547', '#7be38b', '#ff6f91', '#c49bff', '#f2f2f2'];

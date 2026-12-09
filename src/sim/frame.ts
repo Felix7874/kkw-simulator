@@ -1,8 +1,9 @@
 import { PLANT, POISONS } from './core/constants';
 import { BANK_IDS, BANK_RODS, type BankId } from './core/coreLayout';
-import type { PlantState, BoronMode, TurbineMode } from './state';
+import type { PlantState, BoronMode, TurbineMode, ScenarioMetrics } from './state';
 import { N_LOOPS } from './state';
-import { CORE0 } from './thermal/rcs';
+import { CORE0, DC, UP, VOL } from './thermal/rcs';
+import { ECCS } from './safety/eccs';
 
 /**
  * Anzeige-Datensatz (Worker → UI), in Anzeige-Einheiten: bar, °C, MW, %, ppm, pcm, kg/s.
@@ -79,8 +80,56 @@ export interface SimFrame {
     prtP: number;
     prtT: number;
     massT: number;
+    /** „RDB-Füllstand“: Flüssigkeitsanteil der Behälterknoten (%), mittlerer Dampfanteil im Kern */
+    vesselLevel: number;
+    coreVoid: number;
+    /** Leckmassenstrom (kg/s), Heizrohrleck gesamt (kg/s), Notkühl-Einspeisung gesamt (kg/s) */
+    breakFlow: number;
+    tubeLeak: number;
+    siFlow: number;
+    prtRupture: boolean;
   };
-  sg: { pBar: number; levelNR: number; levelWR: number; steam: number; fw: number; efw: number; qMW: number; fwValve: number; msiv: boolean; relief: number; safety: boolean; T: number }[];
+  sg: { pBar: number; levelNR: number; levelWR: number; steam: number; fw: number; efw: number; qMW: number; fwValve: number; msiv: boolean; relief: number; safety: boolean; T: number; activity: number; tubeLeak: number }[];
+  eccs: {
+    si: boolean;
+    accPct: number[];
+    accBar: number[];
+    accFlow: number[];
+    accIso: boolean[];
+    hpRun: boolean[];
+    lpRun: boolean[];
+    hpMode: number[];
+    lpMode: number[];
+    hpFail: boolean[];
+    lpFail: boolean[];
+    hpFlow: number;
+    lpFlow: number;
+    fwstPct: number;
+    sump: boolean;
+    rhrMW: number;
+    cooldown: boolean;
+    cooldownT: number;
+    mobileFeed: boolean;
+    mobileFlow: number;
+    efwDieselFail: boolean[];
+  };
+  cont: {
+    pBar: number;
+    T: number;
+    tWall: number;
+    h2Pct: number;
+    h2Kg: number;
+    h2MadeKg: number;
+    sumpM3: number;
+    activity: number;
+    released: number;
+    doseIn: number;
+    doseFence: number;
+    vent: number;
+    ventFlow: number;
+    isolated: boolean;
+  };
+  scenario: { id: string; t0: number; done: number; metrics: ScenarioMetrics };
   secondary: { headerPressureBar: number; condenserMbar: number; cwPumps: number; vacuumPumps: boolean; fwPumps: boolean[]; startupPump: boolean; fwHeaderBar: number; tFw: number; efw: boolean[]; bypass: number; bypassFlow: number; tCwIn: number };
   elec: { gridOk: boolean; reserveOk: boolean; normalBus: boolean; island: boolean; ebus: boolean[]; diesel: number[]; dieselTimer: number[]; dieselAuto: boolean[]; dieselFail: boolean[]; battery: number[] };
   turbine: {
@@ -161,6 +210,9 @@ export function buildFrame(st: PlantState): SimFrame {
     axVoid.push(r.alpha[CORE0 + j]);
   }
   const pctW = (w: number) => (100 * w) / (PLANT.W_CORE_NOM / N_LOOPS);
+  const e = st.eccs;
+  const cn = st.cont;
+  const b = (a: ArrayLike<number>): boolean[] => Array.from(a, (v) => v === 1);
   return {
     time: st.t,
     steps: st.steps,
@@ -227,6 +279,12 @@ export function buildFrame(st: PlantState): SimFrame {
       prtP: r.prtP * 10,
       prtT: r.prtT,
       massT: r.Mtot / 1000,
+      vesselLevel: vesselLevel(st),
+      coreVoid: axVoid.reduce((a, x) => a + x, 0) / axVoid.length,
+      breakFlow: r.breakW,
+      tubeLeak: st.sg.reduce((a, g) => a + g.tubeLeakW, 0),
+      siFlow: r.siW,
+      prtRupture: r.prtRupture,
     },
     sg: st.sg.map((g) => ({
       pBar: g.p * 10,
@@ -241,7 +299,49 @@ export function buildFrame(st: PlantState): SimFrame {
       relief: g.relief,
       safety: g.safety > 0,
       T: g.T,
+      activity: g.activity,
+      tubeLeak: g.tubeLeakW,
     })),
+    eccs: {
+      si: st.prot.si,
+      accPct: Array.from(e.accM, (m) => (100 * m) / ECCS.ACC_M0),
+      accBar: Array.from(e.accP, (p) => p * 10),
+      accFlow: Array.from(e.accW),
+      accIso: b(e.accIso),
+      hpRun: b(e.hpRun),
+      lpRun: b(e.lpRun),
+      hpMode: Array.from(e.hpMode),
+      lpMode: Array.from(e.lpMode),
+      hpFail: b(e.hpFail),
+      lpFail: b(e.lpFail),
+      hpFlow: e.hpW,
+      lpFlow: e.lpW,
+      fwstPct: (100 * e.fwst) / ECCS.FWST_M0,
+      sump: e.sump,
+      rhrMW: e.qRhr / 1e6,
+      cooldown: e.cooldown,
+      cooldownT: e.cooldownT,
+      mobileFeed: e.mobileFeed,
+      mobileFlow: e.mobileW,
+      efwDieselFail: b(st.elec.efwDieselFail),
+    },
+    cont: {
+      pBar: cn.p * 10,
+      T: cn.T,
+      tWall: cn.tWall,
+      h2Pct: cn.h2Pct,
+      h2Kg: cn.h2,
+      h2MadeKg: cn.h2Made,
+      sumpM3: Math.max(0, cn.mW - cn.mSteam) / 1000,
+      activity: cn.activity,
+      released: cn.released,
+      doseIn: cn.doseIn,
+      doseFence: cn.doseFence,
+      vent: cn.vent,
+      ventFlow: cn.ventW,
+      isolated: cn.isolated,
+    },
+    scenario: { id: st.scenario.id, t0: st.scenario.t0, done: st.scenario.done, metrics: { ...st.scenario.metrics } },
     secondary: {
       headerPressureBar: sec.pHeader * 10,
       condenserMbar: sec.pCond * 1e4,
@@ -323,6 +423,18 @@ export function buildFrame(st: PlantState): SimFrame {
   };
 }
 
+/** Flüssigkeitsanteil der Behälterknoten (Ringraum, Kern, oberes Plenum) in % – grober „RDB-Füllstand“ */
+export function vesselLevel(st: PlantState): number {
+  const r = st.rcs;
+  let v = 0;
+  let l = 0;
+  for (let i = DC; i <= UP; i++) {
+    v += VOL[i];
+    l += VOL[i] * (1 - r.alpha[i]);
+  }
+  return (100 * l) / v;
+}
+
 /** Kompakter Trendpunkt (1 Hz Simulationszeit) für Verlaufsanzeigen */
 export interface TrendPoint {
   t: number;
@@ -360,6 +472,12 @@ export interface TrendPoint {
   rpm: number;
   cond: number;
   bypass: number;
+  /** M6: SB-Druck (bar abs.), max. Hüllrohrtemperatur (°C), Leck- und Einspeisestrom (kg/s), RDB-Füllstand (%) */
+  contP: number;
+  tClad: number;
+  leak: number;
+  inject: number;
+  vessel: number;
 }
 
 export function trendPoint(st: PlantState): TrendPoint {
@@ -407,5 +525,10 @@ export function trendPoint(st: PlantState): TrendPoint {
     rpm: (sec.speed * 60 * PLANT.GRID_HZ) / (PLANT.GEN_POLES / 2),
     cond: sec.pCond * 1e4,
     bypass: sec.bypass * 100,
+    contP: st.cont.p * 10,
+    tClad: st.core.tCladMax,
+    leak: st.rcs.breakW + st.sg.reduce((a, g) => a + g.tubeLeakW, 0),
+    inject: st.rcs.siW,
+    vessel: vesselLevel(st),
   };
 }

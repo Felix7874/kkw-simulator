@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { buildSteadyState, SCENARIO_STATES } from '../init';
+import { scenarioById } from '../scenarios';
 import { Plant } from '../plant';
 import { buildFrame, trendPoint, type TrendPoint } from '../frame';
 import type { FromWorker, ToWorker } from '../protocol';
@@ -46,9 +47,13 @@ function dtFor(r: number): number {
 }
 
 function startScenario(id: string): void {
-  const make = (SCENARIO_STATES as Record<string, () => PlantState>)[id];
+  const states = SCENARIO_STATES as Record<string, () => PlantState>;
+  const def = scenarioById(id);
+  const make = def ? states[def.base] : states[id];
   const st = make ? make() : buildSteadyState({ power: 1 });
   st.scenario.id = id;
+  // Störfall-Szenario: Störungsbeginn nach einer kurzen Phase Normalbetrieb
+  if (def) st.scenario.t0 = st.t + def.delay;
   setPlant(st);
   post({ kind: 'ready', scenario: id });
 }
